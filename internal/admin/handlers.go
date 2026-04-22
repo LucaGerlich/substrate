@@ -1,0 +1,290 @@
+package admin
+
+import (
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/lucagerlich/substrate/internal/auth"
+	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/store"
+)
+
+// loginData is the template data for login.html.
+type loginData struct {
+	Error string
+}
+
+// setupData is the template data for setup.html.
+type setupData struct {
+	Error string
+}
+
+// dashboardData is the template data for dashboard.html.
+type dashboardData struct {
+	ActiveNav    string
+	PageCount    int
+	SectionCount int
+	RecentPages  []*content.Page
+}
+
+// contentListData is the template data for content_list.html.
+type contentListData struct {
+	ActiveNav string
+	Pages     []*content.Page
+}
+
+// mediaFile represents a media file for the template.
+type mediaFile struct {
+	Name string
+}
+
+// mediaListData is the template data for media_list.html.
+type mediaListData struct {
+	ActiveNav string
+	Files     []mediaFile
+}
+
+// submission represents a form submission for the template.
+type submission struct {
+	ID        int64
+	FormID    string
+	PagePath  string
+	CreatedAt string
+}
+
+// submissionsData is the template data for submissions.html.
+type submissionsData struct {
+	ActiveNav   string
+	Submissions []submission
+}
+
+// settingsData is the template data for settings.html.
+type settingsData struct {
+	ActiveNav       string
+	SiteTitle       string
+	SiteDescription string
+	SiteDomain      string
+	Success         bool
+	Error           string
+}
+
+func (a *Admin) showLogin(w http.ResponseWriter, r *http.Request) {
+	a.renderTemplate(w, "login", loginData{})
+}
+
+func (a *Admin) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		a.renderTemplate(w, "login", loginData{Error: "Invalid form data"})
+		return
+	}
+
+	username := strings.TrimSpace(r.FormValue("username"))
+	password := r.FormValue("password")
+
+	user, err := a.authStore.GetUserByUsername(r.Context(), username)
+	if err != nil {
+		if err == store.ErrNotFound {
+			a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+			return
+		}
+		log.Printf("admin: login lookup error: %v", err)
+		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+		return
+	}
+
+	if err := auth.CheckPassword(user.Password, password); err != nil {
+		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+		return
+	}
+
+	a.sessions.Put(r.Context(), "user_id", user.Username)
+	if err := a.sessions.RenewToken(r.Context()); err != nil {
+		log.Printf("admin: session renew error: %v", err)
+	}
+
+	http.Redirect(w, r, "/admin/", http.StatusFound)
+}
+
+func (a *Admin) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := a.sessions.Destroy(r.Context()); err != nil {
+		log.Printf("admin: session destroy error: %v", err)
+	}
+	http.Redirect(w, r, "/admin/login", http.StatusFound)
+}
+
+func (a *Admin) showSetup(w http.ResponseWriter, r *http.Request) {
+	count, err := a.authStore.UserCount(r.Context())
+	if err != nil {
+		log.Printf("admin: setup user count error: %v", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	if count > 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	a.renderTemplate(w, "setup", setupData{})
+}
+
+func (a *Admin) handleSetup(w http.ResponseWriter, r *http.Request) {
+	count, err := a.authStore.UserCount(r.Context())
+	if err != nil {
+		log.Printf("admin: setup user count error: %v", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	if count > 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		a.renderTemplate(w, "setup", setupData{Error: "Invalid form data"})
+		return
+	}
+
+	username := strings.TrimSpace(r.FormValue("username"))
+	password := r.FormValue("password")
+	confirmPassword := r.FormValue("confirm_password")
+
+	if username == "" {
+		a.renderTemplate(w, "setup", setupData{Error: "Username is required"})
+		return
+	}
+
+	if len(password) < 8 {
+		a.renderTemplate(w, "setup", setupData{Error: "Password must be at least 8 characters"})
+		return
+	}
+
+	if password != confirmPassword {
+		a.renderTemplate(w, "setup", setupData{Error: "Passwords do not match"})
+		return
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		log.Printf("admin: setup hash password error: %v", err)
+		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account"})
+		return
+	}
+
+	_, err = a.authStore.CreateUser(r.Context(), username, hash)
+	if err != nil {
+		log.Printf("admin: setup create user error: %v", err)
+		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account"})
+		return
+	}
+
+	http.Redirect(w, r, "/admin/login", http.StatusFound)
+}
+
+func (a *Admin) showDashboard(w http.ResponseWriter, r *http.Request) {
+	pageCount := len(a.site.Pages)
+	sectionCount := len(a.site.Sections)
+
+	var recentPages []*content.Page
+	maxRecent := 10
+	if pageCount < maxRecent {
+		maxRecent = pageCount
+	}
+	if maxRecent > 0 {
+		recentPages = a.site.Pages[:maxRecent]
+	}
+
+	data := dashboardData{
+		ActiveNav:    "dashboard",
+		PageCount:    pageCount,
+		SectionCount: sectionCount,
+		RecentPages:  recentPages,
+	}
+	a.renderLayoutTemplate(w, "dashboard", data)
+}
+
+func (a *Admin) showContentList(w http.ResponseWriter, r *http.Request) {
+	data := contentListData{
+		ActiveNav: "content",
+		Pages:     a.site.Pages,
+	}
+	a.renderLayoutTemplate(w, "content_list", data)
+}
+
+func (a *Admin) showMediaList(w http.ResponseWriter, r *http.Request) {
+	data := mediaListData{
+		ActiveNav: "media",
+		Files:     []mediaFile{},
+	}
+	a.renderLayoutTemplate(w, "media_list", data)
+}
+
+func (a *Admin) showSubmissions(w http.ResponseWriter, r *http.Request) {
+	data := submissionsData{
+		ActiveNav:   "submissions",
+		Submissions: []submission{},
+	}
+	a.renderLayoutTemplate(w, "submissions", data)
+}
+
+func (a *Admin) showSettings(w http.ResponseWriter, r *http.Request) {
+	data := settingsData{
+		ActiveNav:       "settings",
+		SiteTitle:       a.cfg.Site.Title,
+		SiteDescription: a.cfg.Site.Description,
+		SiteDomain:      a.cfg.Site.Domain,
+	}
+	a.renderLayoutTemplate(w, "settings", data)
+}
+
+func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		data := settingsData{
+			ActiveNav: "settings",
+			Error:     "Invalid form data",
+		}
+		a.renderLayoutTemplate(w, "settings", data)
+		return
+	}
+
+	a.cfg.Site.Title = strings.TrimSpace(r.FormValue("site_title"))
+	a.cfg.Site.Description = strings.TrimSpace(r.FormValue("site_description"))
+	a.cfg.Site.Domain = strings.TrimSpace(r.FormValue("site_domain"))
+
+	data := settingsData{
+		ActiveNav:       "settings",
+		SiteTitle:       a.cfg.Site.Title,
+		SiteDescription: a.cfg.Site.Description,
+		SiteDomain:      a.cfg.Site.Domain,
+		Success:         true,
+	}
+	a.renderLayoutTemplate(w, "settings", data)
+}
+
+// renderTemplate renders a standalone template (login, setup) that is not wrapped in the layout.
+func (a *Admin) renderTemplate(w http.ResponseWriter, name string, data any) {
+	tmpl, ok := a.templates[name]
+	if !ok {
+		log.Printf("admin: template %q not found", name)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := tmpl.Execute(w, data); err != nil {
+		log.Printf("admin: render template %q: %v", name, err)
+	}
+}
+
+// renderLayoutTemplate renders a layout-based template by executing the "layout.html" entry point.
+func (a *Admin) renderLayoutTemplate(w http.ResponseWriter, name string, data any) {
+	tmpl, ok := a.templates[name]
+	if !ok {
+		log.Printf("admin: template %q not found", name)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := tmpl.ExecuteTemplate(w, "layout.html", data); err != nil {
+		log.Printf("admin: render layout template %q: %v", name, err)
+	}
+}

@@ -1,0 +1,37 @@
+{{define "title"}}Submissions - Substrate Admin{{end}}
+
+{{define "content"}}
+<h1>Submissions</h1>
+<div class="card">
+	{{if .Submissions}}
+	<table>
+		<thead>
+			<tr>
+				<th>Form</th>
+				<th>Page</th>
+				<th>Date</th>
+				<th style="text-align: right;">Actions</th>
+			</tr>
+		</thead>
+		<tbody>
+			{{range .Submissions}}
+			<tr>
+				<td>{{.FormID}}</td>
+				<td>{{.PagePath}}</td>
+				<td>{{formatDate .CreatedAt}}</td>
+				<td style="text-align: right;">
+					<button class="btn btn-sm btn-danger"
+						hx-delete="/admin/submissions/{{.ID}}"
+						hx-confirm="Delete this submission?"
+						hx-target="closest tr"
+						hx-swap="outerHTML">Delete</button>
+				</td>
+			</tr>
+			{{end}}
+		</tbody>
+	</table>
+	{{else}}
+	<p style="color: #64748b; font-size: 0.875rem;">No form submissions yet.</p>
+	{{end}}
+</div>
+{{end}}

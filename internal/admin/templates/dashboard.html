@@ -1,0 +1,39 @@
+{{define "title"}}Dashboard - Substrate Admin{{end}}
+
+{{define "content"}}
+<h1>Dashboard</h1>
+<div class="stats">
+	<div class="stat-card">
+		<div class="label">Pages</div>
+		<div class="value">{{.PageCount}}</div>
+	</div>
+	<div class="stat-card">
+		<div class="label">Sections</div>
+		<div class="value">{{.SectionCount}}</div>
+	</div>
+</div>
+
+{{if .RecentPages}}
+<div class="card">
+	<h2 style="font-size: 1rem; font-weight: 600; margin-bottom: 1rem;">Recent Content</h2>
+	<table>
+		<thead>
+			<tr>
+				<th>Title</th>
+				<th>Section</th>
+				<th>Date</th>
+			</tr>
+		</thead>
+		<tbody>
+			{{range .RecentPages}}
+			<tr>
+				<td><a href="/admin/editor/{{.Slug}}" style="color: #3b82f6; text-decoration: none;">{{.Title}}</a></td>
+				<td>{{.Section}}</td>
+				<td>{{formatDate .Date}}</td>
+			</tr>
+			{{end}}
+		</tbody>
+	</table>
+</div>
+{{end}}
+{{end}}

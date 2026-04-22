@@ -1,0 +1,38 @@
+{{define "title"}}Media - Substrate Admin{{end}}
+
+{{define "content"}}
+<h1>Media</h1>
+
+<div class="dropzone" id="upload-dropzone"
+	hx-post="/admin/media/upload"
+	hx-encoding="multipart/form-data"
+	hx-trigger="drop"
+	hx-target="#media-grid"
+	hx-swap="afterbegin">
+	<p>Drag and drop files here to upload</p>
+	<p style="margin-top: 0.5rem;">
+		<label class="btn btn-primary" style="display: inline-flex; cursor: pointer;">
+			Choose Files
+			<input type="file" name="file" multiple style="display: none;"
+				hx-post="/admin/media/upload"
+				hx-encoding="multipart/form-data"
+				hx-trigger="change"
+				hx-target="#media-grid"
+				hx-swap="afterbegin">
+		</label>
+	</p>
+</div>
+
+<div class="media-grid" id="media-grid">
+	{{range .Files}}
+	<div class="media-item">
+		<img src="/media/{{.Name}}" alt="{{.Name}}" loading="lazy">
+		<div class="name">{{.Name}}</div>
+	</div>
+	{{end}}
+</div>
+
+{{if not .Files}}
+<p style="color: #64748b; font-size: 0.875rem; text-align: center; margin-top: 1rem;">No media files yet.</p>
+{{end}}
+{{end}}

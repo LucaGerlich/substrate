@@ -1,0 +1,46 @@
+{{define "title"}}Content - Substrate Admin{{end}}
+
+{{define "content"}}
+<h1>Content</h1>
+<div class="card">
+	{{if .Pages}}
+	<table>
+		<thead>
+			<tr>
+				<th>Title</th>
+				<th>Section</th>
+				<th>Date</th>
+				<th>Status</th>
+				<th style="text-align: right;">Actions</th>
+			</tr>
+		</thead>
+		<tbody>
+			{{range .Pages}}
+			<tr>
+				<td><a href="/admin/editor/{{.Slug}}" style="color: #3b82f6; text-decoration: none;">{{.Title}}</a></td>
+				<td>{{.Section}}</td>
+				<td>{{formatDate .Date}}</td>
+				<td>
+					{{if .Draft}}
+					<span style="color: #f59e0b; font-size: 0.75rem; font-weight: 500;">Draft</span>
+					{{else}}
+					<span style="color: #22c55e; font-size: 0.75rem; font-weight: 500;">Published</span>
+					{{end}}
+				</td>
+				<td style="text-align: right;">
+					<a href="/admin/editor/{{.Slug}}" class="btn btn-sm">Edit</a>
+					<button class="btn btn-sm btn-danger"
+						hx-delete="/admin/content/{{.Slug}}"
+						hx-confirm="Are you sure you want to delete &quot;{{.Title}}&quot;?"
+						hx-target="closest tr"
+						hx-swap="outerHTML">Delete</button>
+				</td>
+			</tr>
+			{{end}}
+		</tbody>
+	</table>
+	{{else}}
+	<p style="color: #64748b; font-size: 0.875rem;">No content yet. Create your first page to get started.</p>
+	{{end}}
+</div>
+{{end}}

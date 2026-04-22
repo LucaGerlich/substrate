@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{block "title" .}}Substrate Admin{{end}}</title>
+	<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+	<style>
+		*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+		:root {
+			--sidebar-w: 240px;
+			--bg: #f8f9fa;
+			--sidebar-bg: #1e293b;
+			--sidebar-text: #cbd5e1;
+			--sidebar-hover: #334155;
+			--sidebar-active: #3b82f6;
+			--card-bg: #ffffff;
+			--border: #e2e8f0;
+			--text: #1e293b;
+			--text-muted: #64748b;
+			--accent: #3b82f6;
+			--danger: #ef4444;
+			--success: #22c55e;
+		}
+		body {
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+			background: var(--bg);
+			color: var(--text);
+			line-height: 1.5;
+		}
+		.layout { display: flex; min-height: 100vh; }
+		.sidebar {
+			width: var(--sidebar-w);
+			background: var(--sidebar-bg);
+			color: var(--sidebar-text);
+			padding: 1.5rem 0;
+			position: fixed;
+			top: 0;
+			left: 0;
+			bottom: 0;
+			overflow-y: auto;
+			display: flex;
+			flex-direction: column;
+		}
+		.sidebar-brand {
+			padding: 0 1.25rem 1.5rem;
+			font-size: 1.25rem;
+			font-weight: 700;
+			color: #fff;
+			border-bottom: 1px solid rgba(255,255,255,0.1);
+			margin-bottom: 1rem;
+		}
+		.sidebar nav { flex: 1; }
+		.sidebar nav a {
+			display: flex;
+			align-items: center;
+			gap: 0.75rem;
+			padding: 0.625rem 1.25rem;
+			color: var(--sidebar-text);
+			text-decoration: none;
+			font-size: 0.875rem;
+			transition: background 0.15s, color 0.15s;
+		}
+		.sidebar nav a:hover { background: var(--sidebar-hover); color: #fff; }
+		.sidebar nav a.active { background: var(--sidebar-active); color: #fff; }
+		.sidebar-footer {
+			padding: 1rem 1.25rem;
+			border-top: 1px solid rgba(255,255,255,0.1);
+		}
+		.sidebar-footer form { display: inline; }
+		.sidebar-footer button {
+			background: none;
+			border: none;
+			color: var(--sidebar-text);
+			cursor: pointer;
+			font-size: 0.875rem;
+			padding: 0;
+		}
+		.sidebar-footer button:hover { color: #fff; }
+		.main {
+			margin-left: var(--sidebar-w);
+			flex: 1;
+			padding: 2rem;
+			max-width: 1200px;
+		}
+		.main h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 1.5rem; }
+		.card {
+			background: var(--card-bg);
+			border: 1px solid var(--border);
+			border-radius: 0.5rem;
+			padding: 1.5rem;
+			margin-bottom: 1.5rem;
+		}
+		.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+		.stat-card {
+			background: var(--card-bg);
+			border: 1px solid var(--border);
+			border-radius: 0.5rem;
+			padding: 1.25rem;
+		}
+		.stat-card .label { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; }
+		.stat-card .value { font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem; }
+		table { width: 100%; border-collapse: collapse; }
+		th, td {
+			text-align: left;
+			padding: 0.75rem 1rem;
+			border-bottom: 1px solid var(--border);
+			font-size: 0.875rem;
+		}
+		th { font-weight: 600; color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+		.btn {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.375rem;
+			padding: 0.5rem 1rem;
+			border-radius: 0.375rem;
+			font-size: 0.875rem;
+			font-weight: 500;
+			cursor: pointer;
+			border: 1px solid var(--border);
+			background: var(--card-bg);
+			color: var(--text);
+			text-decoration: none;
+			transition: background 0.15s;
+		}
+		.btn:hover { background: var(--bg); }
+		.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+		.btn-primary:hover { background: #2563eb; }
+		.btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+		.btn-danger:hover { background: #dc2626; }
+		.btn-sm { padding: 0.25rem 0.625rem; font-size: 0.8125rem; }
+		input[type="text"], input[type="password"], input[type="email"], textarea {
+			width: 100%;
+			padding: 0.5rem 0.75rem;
+			border: 1px solid var(--border);
+			border-radius: 0.375rem;
+			font-size: 0.875rem;
+			font-family: inherit;
+			background: var(--card-bg);
+		}
+		input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+		label { display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.375rem; }
+		.form-group { margin-bottom: 1rem; }
+		.alert { padding: 0.75rem 1rem; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.875rem; }
+		.alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+		.alert-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+		.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1rem; }
+		.media-item {
+			background: var(--card-bg);
+			border: 1px solid var(--border);
+			border-radius: 0.5rem;
+			overflow: hidden;
+			text-align: center;
+		}
+		.media-item img { width: 100%; height: 120px; object-fit: cover; }
+		.media-item .name { padding: 0.5rem; font-size: 0.75rem; color: var(--text-muted); word-break: break-all; }
+		.dropzone {
+			border: 2px dashed var(--border);
+			border-radius: 0.5rem;
+			padding: 2rem;
+			text-align: center;
+			color: var(--text-muted);
+			margin-bottom: 1.5rem;
+			transition: border-color 0.15s, background 0.15s;
+		}
+		.dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: #eff6ff; }
+		@media (max-width: 768px) {
+			.sidebar { position: static; width: 100%; }
+			.main { margin-left: 0; }
+			.layout { flex-direction: column; }
+		}
+	</style>
+</head>
+<body>
+	<div class="layout">
+		<aside class="sidebar">
+			<div class="sidebar-brand">Substrate</div>
+			<nav>
+				<a href="/admin/" {{if eq .ActiveNav "dashboard"}}class="active"{{end}}>Dashboard</a>
+				<a href="/admin/content" {{if eq .ActiveNav "content"}}class="active"{{end}}>Content</a>
+				<a href="/admin/media" {{if eq .ActiveNav "media"}}class="active"{{end}}>Media</a>
+				<a href="/admin/submissions" {{if eq .ActiveNav "submissions"}}class="active"{{end}}>Submissions</a>
+				<a href="/admin/settings" {{if eq .ActiveNav "settings"}}class="active"{{end}}>Settings</a>
+			</nav>
+			<div class="sidebar-footer">
+				<form method="POST" action="/admin/logout">
+					<button type="submit">Logout</button>
+				</form>
+			</div>
+		</aside>
+		<main class="main">
+			{{block "content" .}}{{end}}
+		</main>
+	</div>
+</body>
+</html>

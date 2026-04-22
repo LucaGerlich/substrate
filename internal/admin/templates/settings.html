@@ -1,0 +1,31 @@
+{{define "title"}}Settings - Substrate Admin{{end}}
+
+{{define "content"}}
+<h1>Settings</h1>
+
+{{if .Success}}
+<div class="alert-success" style="padding: 0.75rem 1rem; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.875rem; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;">Settings saved successfully.</div>
+{{end}}
+
+{{if .Error}}
+<div class="alert-error">{{.Error}}</div>
+{{end}}
+
+<div class="card">
+	<form method="POST" action="/admin/settings">
+		<div class="form-group">
+			<label for="site_title">Site Title</label>
+			<input type="text" id="site_title" name="site_title" value="{{.SiteTitle}}">
+		</div>
+		<div class="form-group">
+			<label for="site_description">Site Description</label>
+			<textarea id="site_description" name="site_description" rows="3" style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.375rem; font-size: 0.875rem; font-family: inherit;">{{.SiteDescription}}</textarea>
+		</div>
+		<div class="form-group">
+			<label for="site_domain">Domain</label>
+			<input type="text" id="site_domain" name="site_domain" value="{{.SiteDomain}}" placeholder="example.com">
+		</div>
+		<button type="submit" class="btn btn-primary">Save Settings</button>
+	</form>
+</div>
+{{end}}

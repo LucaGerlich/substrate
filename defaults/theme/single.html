@@ -1,0 +1,8 @@
+{{define "title"}}{{.Page.Title}} — {{.Site.Title}}{{end}}
+{{define "content"}}
+<article>
+	<h1>{{.Page.Title}}</h1>
+	<time datetime="{{.Page.Date.Format "2006-01-02"}}">{{formatDate .Page.Date}}</time>
+	<div class="content">{{.Content}}</div>
+</article>
+{{end}}

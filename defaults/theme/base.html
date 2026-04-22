@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>{{block "title" .}}{{.Site.Title}}{{end}}</title>
+	<meta name="description" content="{{block "description" .}}{{.Site.Description}}{{end}}">
+	<link rel="stylesheet" href="/static/style.css">
+	{{block "head" .}}{{end}}
+</head>
+<body>
+	<header>
+		<nav><a href="/">{{.Site.Title}}</a></nav>
+	</header>
+	<main>
+		{{block "content" .}}{{end}}
+	</main>
+	<footer>
+		<p>Powered by <a href="https://substrate.run">Substrate</a></p>
+	</footer>
+</body>
+</html>

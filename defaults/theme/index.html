@@ -1,0 +1,7 @@
+{{define "content"}}
+<h1>{{.Site.Title}}</h1>
+<p>{{.Site.Description}}</p>
+{{if .Page}}
+{{.Content}}
+{{end}}
+{{end}}

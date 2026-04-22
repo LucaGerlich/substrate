@@ -1,0 +1,9 @@
+{{define "title"}}{{.Section.Name}} — {{.Site.Title}}{{end}}
+{{define "content"}}
+<h1>{{.Section.Name}}</h1>
+<ul>
+{{range .Section.Pages}}
+	<li><a href="{{.Permalink}}">{{.Title}}</a> — <time>{{formatDate .Date}}</time></li>
+{{end}}
+</ul>
+{{end}}

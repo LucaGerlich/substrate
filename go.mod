@@ -3,6 +3,7 @@ module github.com/lucagerlich/substrate
 go 1.26.2
 
 require (
+	github.com/fsnotify/fsnotify v1.9.0
 	github.com/go-git/go-git/v5 v5.18.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/pelletier/go-toml/v2 v2.3.0

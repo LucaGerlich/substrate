@@ -50,7 +50,7 @@ func (s *Server) registerPhase2Routes() {
 		editorAssets, err := editorfs.Assets()
 		if err == nil {
 			requireAuth := auth.RequireAuth(s.sessionManager)
-			s.mux.Handle("/admin/editor/", requireAuth(
+			s.mux.Handle("GET /admin/editor/", requireAuth(
 				http.StripPrefix("/admin/editor/", spaHandler(http.FS(editorAssets))),
 			))
 		}

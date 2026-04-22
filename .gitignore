@@ -6,3 +6,8 @@ coverage.out
 *.exe
 .DS_Store
 .env
+
+# Editor build artifacts
+editor/node_modules/
+editor/dist/
+internal/editorfs/dist/

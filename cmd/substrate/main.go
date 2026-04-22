@@ -1,9 +1,24 @@
 package main
 
-import "fmt"
+import (
+	"os"
+
+	"github.com/spf13/cobra"
+)
 
 var version = "dev"
 
 func main() {
-	fmt.Printf("substrate %s\n", version)
+	root := &cobra.Command{
+		Use:   "substrate",
+		Short: "A single-binary CMS powered by Markdown and Git",
+	}
+
+	root.AddCommand(initCmd())
+	root.AddCommand(upCmd())
+	root.AddCommand(versionCmd())
+
+	if err := root.Execute(); err != nil {
+		os.Exit(1)
+	}
 }

@@ -4,14 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
+	"github.com/alexedwards/scs/v2"
+	"github.com/lucagerlich/substrate/internal/admin"
+	"github.com/lucagerlich/substrate/internal/api"
+	"github.com/lucagerlich/substrate/internal/auth"
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
 	"github.com/lucagerlich/substrate/internal/devwatch"
+	"github.com/lucagerlich/substrate/internal/forms"
 	"github.com/lucagerlich/substrate/internal/gitops"
 	"github.com/lucagerlich/substrate/internal/logging"
 	"github.com/lucagerlich/substrate/internal/server"
@@ -81,7 +88,7 @@ func upCmd() *cobra.Command {
 			}
 
 			// 6. Open git.
-			_, err = gitops.InitOrOpen(dir)
+			gitRepo, err := gitops.InitOrOpen(dir)
 			if err != nil {
 				return fmt.Errorf("git: %w", err)
 			}
@@ -134,13 +141,61 @@ func upCmd() *cobra.Command {
 				}
 			}
 
-			// 10. Create and start server.
-			srv := server.New(server.Deps{
-				Config:  cfg,
-				Store:   st,
+			// 10. Phase 2: Auth.
+			authStore := auth.NewAuthStore(st.DB())
+			sessionStore := auth.NewSessionStore(st.DB())
+			sessionManager := scs.New()
+			sessionManager.Store = sessionStore
+			sessionManager.Lifetime = 24 * time.Hour
+			sessionManager.Cookie.HttpOnly = true
+			sessionManager.Cookie.Secure = !cfg.Server.Dev
+			sessionManager.Cookie.SameSite = http.SameSiteLaxMode
+
+			// Check for first-run (no admin users yet).
+			userCount, err := authStore.UserCount(ctx)
+			if err != nil {
+				return fmt.Errorf("auth: check user count: %w", err)
+			}
+			if userCount == 0 {
+				slog.Info("no admin user found — visit /admin/setup to create one")
+			}
+
+			// 11. Phase 2: Admin panel.
+			adm, err := admin.New(admin.Deps{
+				AuthStore: authStore,
+				Sessions:  sessionManager,
+				Site:      site,
+				SiteDir:   dir,
+				Config:    cfg,
+			})
+			if err != nil {
+				return fmt.Errorf("admin: %w", err)
+			}
+
+			// 12. Phase 2: JSON API.
+			apiHandler := api.New(api.Deps{
 				Site:    site,
-				Theme:   th,
 				SiteDir: dir,
+				GitRepo: gitRepo,
+				Store:   st,
+			})
+
+			// 13. Phase 2: Form submissions.
+			formStore := forms.NewFormStore(st.DB())
+			formHandler := forms.Handler(site, formStore)
+
+			// 14. Create and start server.
+			srv := server.New(server.Deps{
+				Config:         cfg,
+				Store:          st,
+				Site:           site,
+				Theme:          th,
+				SiteDir:        dir,
+				SessionManager: sessionManager,
+				Admin:          adm,
+				API:            apiHandler,
+				FormHandler:    formHandler,
+				GitRepo:        gitRepo,
 			})
 
 			// Signal handling for graceful shutdown.

@@ -8,8 +8,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/alexedwards/scs/v2"
+	"github.com/lucagerlich/substrate/internal/admin"
+	"github.com/lucagerlich/substrate/internal/api"
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/gitops"
 	"github.com/lucagerlich/substrate/internal/store"
 	"github.com/lucagerlich/substrate/internal/theme"
 )
@@ -23,36 +27,59 @@ type Deps struct {
 	Site    *content.Site
 	Theme   *theme.Theme
 	SiteDir string
+
+	// Phase 2: auth, admin, API, forms, git.
+	SessionManager *scs.SessionManager
+	Admin          *admin.Admin
+	API            *api.API
+	FormHandler    http.HandlerFunc
+	GitRepo        *gitops.Repo
 }
 
 // Server is the HTTP server that serves the Substrate site.
 type Server struct {
-	cfg     *config.Config
-	store   store.Store
-	site    *content.Site
-	theme   *theme.Theme
-	mux     *http.ServeMux
-	siteDir string
+	cfg            *config.Config
+	store          store.Store
+	site           *content.Site
+	theme          *theme.Theme
+	mux            *http.ServeMux
+	siteDir        string
+	sessionManager *scs.SessionManager
+	admin          *admin.Admin
+	api            *api.API
+	formHandler    http.HandlerFunc
 }
 
 // New creates a new Server and registers all routes.
 func New(deps Deps) *Server {
 	s := &Server{
-		cfg:     deps.Config,
-		store:   deps.Store,
-		site:    deps.Site,
-		theme:   deps.Theme,
-		mux:     http.NewServeMux(),
-		siteDir: deps.SiteDir,
+		cfg:            deps.Config,
+		store:          deps.Store,
+		site:           deps.Site,
+		theme:          deps.Theme,
+		mux:            http.NewServeMux(),
+		siteDir:        deps.SiteDir,
+		sessionManager: deps.SessionManager,
+		admin:          deps.Admin,
+		api:            deps.API,
+		formHandler:    deps.FormHandler,
 	}
 	s.registerRoutes()
 	return s
 }
 
 // Handler returns the mux wrapped in the middleware chain.
-// Middleware order (outermost first): securityHeaders -> logging -> recovery -> mux.
+// Middleware order (outermost first):
+//
+//	securityHeaders -> logging -> recovery -> sessionLoadAndSave -> mux
+//
+// The session middleware wraps the entire mux so that both admin and API
+// routes have access to session data.
 func (s *Server) Handler() http.Handler {
 	var handler http.Handler = s.mux
+	if s.sessionManager != nil {
+		handler = s.sessionManager.LoadAndSave(handler)
+	}
 	handler = recoveryMiddleware(handler)
 	handler = loggingMiddleware(handler)
 	handler = securityHeadersMiddleware(handler)

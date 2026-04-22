@@ -12,7 +12,7 @@ import (
 const createMigrationsTable = `
 CREATE TABLE IF NOT EXISTS _migrations (
     filename   TEXT PRIMARY KEY,
-    applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );`
 
 // RunMigrations applies all unapplied SQL migration files from the given

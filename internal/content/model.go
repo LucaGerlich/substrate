@@ -20,10 +20,18 @@ type Page struct {
 	Extra       map[string]any
 }
 
+// SectionConfig holds per-section settings from _section.yaml.
+type SectionConfig struct {
+	LayoutDefault string `yaml:"layout_default"`
+	PerPage       int    `yaml:"per_page"`
+	SortBy        string `yaml:"sort_by"` // "date", "title", "weight"
+}
+
 // Section groups pages that share the same parent directory.
 type Section struct {
-	Name  string
-	Pages []*Page
+	Name   string
+	Pages  []*Page
+	Config SectionConfig
 }
 
 // Site holds the fully resolved content tree after loading.

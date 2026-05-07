@@ -114,7 +114,11 @@ func (s *Server) handlePageOrSection(w http.ResponseWriter, r *http.Request, slu
 			}
 		}
 
-		pag := content.Paginate(section.Pages, pageNum, content.DefaultPerPage, "/"+slug)
+		perPage := content.DefaultPerPage
+		if section.Config.PerPage > 0 {
+			perPage = section.Config.PerPage
+		}
+		pag := content.Paginate(section.Pages, pageNum, perPage, "/"+slug)
 
 		data := theme.PageData{
 			Site:       s.siteData(),

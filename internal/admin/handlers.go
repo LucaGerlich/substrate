@@ -1,11 +1,14 @@
 package admin
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lucagerlich/substrate/internal/auth"
 	"github.com/lucagerlich/substrate/internal/content"
@@ -282,6 +285,162 @@ func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:       tok,
 	}
 	a.renderLayoutTemplate(w, "settings", data)
+}
+
+// forgotPasswordData is the template data for forgot_password.html.
+type forgotPasswordData struct {
+	Error     string
+	Success   string
+	CSRFToken string
+}
+
+// resetPasswordData is the template data for reset_password.html.
+type resetPasswordData struct {
+	Token     string
+	Error     string
+	CSRFToken string
+}
+
+func (a *Admin) showForgotPassword(w http.ResponseWriter, r *http.Request) {
+	a.renderTemplate(w, "forgot_password", forgotPasswordData{
+		CSRFToken: csrf.TokenFromContext(r.Context()),
+	})
+}
+
+func (a *Admin) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
+	tok := csrf.TokenFromContext(r.Context())
+
+	if err := r.ParseForm(); err != nil {
+		a.renderTemplate(w, "forgot_password", forgotPasswordData{Error: "Invalid form data", CSRFToken: tok})
+		return
+	}
+
+	username := strings.TrimSpace(r.FormValue("username"))
+
+	// Always show success to prevent user enumeration.
+	successMsg := "If an account with that username exists, a password reset link has been sent."
+
+	if username == "" {
+		a.renderTemplate(w, "forgot_password", forgotPasswordData{Error: "Username is required", CSRFToken: tok})
+		return
+	}
+
+	user, err := a.authStore.GetUserByUsername(r.Context(), username)
+	if err != nil {
+		// Don't reveal whether user exists.
+		a.renderTemplate(w, "forgot_password", forgotPasswordData{Success: successMsg, CSRFToken: tok})
+		return
+	}
+
+	// Generate reset token.
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		log.Printf("admin: generate reset token error: %v", err)
+		a.renderTemplate(w, "forgot_password", forgotPasswordData{Error: "Failed to process request", CSRFToken: tok})
+		return
+	}
+	resetToken := hex.EncodeToString(tokenBytes)
+	expiry := time.Now().Add(1 * time.Hour)
+
+	if err := a.authStore.CreatePasswordReset(r.Context(), user.ID, resetToken, expiry); err != nil {
+		log.Printf("admin: create password reset error: %v", err)
+		a.renderTemplate(w, "forgot_password", forgotPasswordData{Error: "Failed to process request", CSRFToken: tok})
+		return
+	}
+
+	// Send reset email.
+	domain := a.cfg.Site.Domain
+	if domain == "" {
+		domain = r.Host
+	}
+	resetURL := fmt.Sprintf("https://%s/admin/reset-password?token=%s", domain, resetToken)
+	body := fmt.Sprintf("You requested a password reset for your Substrate account.\n\nClick the link below to reset your password:\n%s\n\nThis link expires in 1 hour.\n\nIf you did not request this, ignore this email.", resetURL)
+
+	if err := a.emailSender.Send(r.Context(), username, "Password Reset - Substrate", body); err != nil {
+		log.Printf("admin: send reset email error: %v", err)
+	}
+
+	a.renderTemplate(w, "forgot_password", forgotPasswordData{Success: successMsg, CSRFToken: tok})
+}
+
+func (a *Admin) showResetPassword(w http.ResponseWriter, r *http.Request) {
+	token := r.URL.Query().Get("token")
+	if token == "" {
+		http.Redirect(w, r, "/admin/login", http.StatusFound)
+		return
+	}
+
+	// Validate token exists and is not expired.
+	if _, err := a.authStore.ValidateResetToken(r.Context(), token); err != nil {
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Error:     "Invalid or expired reset link. Please request a new one.",
+			CSRFToken: csrf.TokenFromContext(r.Context()),
+		})
+		return
+	}
+
+	a.renderTemplate(w, "reset_password", resetPasswordData{
+		Token:     token,
+		CSRFToken: csrf.TokenFromContext(r.Context()),
+	})
+}
+
+func (a *Admin) handleResetPassword(w http.ResponseWriter, r *http.Request) {
+	tok := csrf.TokenFromContext(r.Context())
+
+	if err := r.ParseForm(); err != nil {
+		a.renderTemplate(w, "reset_password", resetPasswordData{Error: "Invalid form data", CSRFToken: tok})
+		return
+	}
+
+	resetToken := r.FormValue("token")
+	password := r.FormValue("password")
+	confirmPassword := r.FormValue("confirm_password")
+
+	if len(password) < 8 {
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Token: resetToken, Error: "Password must be at least 8 characters", CSRFToken: tok,
+		})
+		return
+	}
+
+	if password != confirmPassword {
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Token: resetToken, Error: "Passwords do not match", CSRFToken: tok,
+		})
+		return
+	}
+
+	user, err := a.authStore.ValidateResetToken(r.Context(), resetToken)
+	if err != nil {
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Error: "Invalid or expired reset link. Please request a new one.", CSRFToken: tok,
+		})
+		return
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		log.Printf("admin: hash password for reset error: %v", err)
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Token: resetToken, Error: "Failed to reset password", CSRFToken: tok,
+		})
+		return
+	}
+
+	if err := a.authStore.UpdatePassword(r.Context(), user.ID, hash); err != nil {
+		log.Printf("admin: update password error: %v", err)
+		a.renderTemplate(w, "reset_password", resetPasswordData{
+			Token: resetToken, Error: "Failed to reset password", CSRFToken: tok,
+		})
+		return
+	}
+
+	if err := a.authStore.MarkResetUsed(r.Context(), resetToken); err != nil {
+		log.Printf("admin: mark reset used error: %v", err)
+	}
+
+	http.Redirect(w, r, "/admin/login", http.StatusFound)
 }
 
 // usersData is the template data for users.html.

@@ -12,26 +12,29 @@ import (
 	"github.com/lucagerlich/substrate/internal/auth"
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/email"
 	"github.com/lucagerlich/substrate/internal/ratelimit"
 )
 
 // Admin holds all dependencies needed by the admin panel handlers.
 type Admin struct {
-	templates map[string]*template.Template
-	authStore *auth.AuthStore
-	sessions  *scs.SessionManager
-	site      *content.Site
-	siteDir   string
-	cfg       *config.Config
+	templates   map[string]*template.Template
+	authStore   *auth.AuthStore
+	sessions    *scs.SessionManager
+	site        *content.Site
+	siteDir     string
+	cfg         *config.Config
+	emailSender email.Sender
 }
 
 // Deps bundles the dependencies required to create an Admin instance.
 type Deps struct {
-	AuthStore *auth.AuthStore
-	Sessions  *scs.SessionManager
-	Site      *content.Site
-	SiteDir   string
-	Config    *config.Config
+	AuthStore   *auth.AuthStore
+	Sessions    *scs.SessionManager
+	Site        *content.Site
+	SiteDir     string
+	Config      *config.Config
+	EmailSender email.Sender
 }
 
 // New creates a new Admin by parsing the embedded templates.
@@ -61,7 +64,7 @@ func New(deps Deps) (*Admin, error) {
 	}
 
 	// Parse standalone templates (login, setup) that don't use the layout.
-	for _, name := range []string{"login.html", "setup.html"} {
+	for _, name := range []string{"login.html", "setup.html", "forgot_password.html", "reset_password.html"} {
 		content, readErr := fs.ReadFile(tmplFS, name)
 		if readErr != nil {
 			return nil, fmt.Errorf("admin: read %s: %w", name, readErr)
@@ -103,13 +106,19 @@ func New(deps Deps) (*Admin, error) {
 		templates[key] = clone
 	}
 
+	emailSender := deps.EmailSender
+	if emailSender == nil {
+		emailSender = &email.NoopSender{}
+	}
+
 	return &Admin{
-		templates: templates,
-		authStore: deps.AuthStore,
-		sessions:  deps.Sessions,
-		site:      deps.Site,
-		siteDir:   deps.SiteDir,
-		cfg:       deps.Config,
+		templates:   templates,
+		authStore:   deps.AuthStore,
+		sessions:    deps.Sessions,
+		site:        deps.Site,
+		siteDir:     deps.SiteDir,
+		cfg:         deps.Config,
+		emailSender: emailSender,
 	}, nil
 }
 
@@ -132,6 +141,10 @@ func (a *Admin) RegisterRoutes(mux *http.ServeMux, loginLimiter *ratelimit.Limit
 
 	mux.Handle("GET /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.showSetup)))
 	mux.Handle("POST /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.handleSetup)))
+	mux.Handle("GET /admin/forgot-password", a.sessions.LoadAndSave(http.HandlerFunc(a.showForgotPassword)))
+	mux.Handle("POST /admin/forgot-password", a.sessions.LoadAndSave(http.HandlerFunc(a.handleForgotPassword)))
+	mux.Handle("GET /admin/reset-password", a.sessions.LoadAndSave(http.HandlerFunc(a.showResetPassword)))
+	mux.Handle("POST /admin/reset-password", a.sessions.LoadAndSave(http.HandlerFunc(a.handleResetPassword)))
 
 	// Protected routes (auth required — any role).
 	mux.Handle("POST /admin/logout", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.handleLogout))))

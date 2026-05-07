@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/alexedwards/scs/v2"
+	"github.com/caddyserver/certmagic"
 	"github.com/lucagerlich/substrate/internal/admin"
 	"github.com/lucagerlich/substrate/internal/api"
 	"github.com/lucagerlich/substrate/internal/config"
@@ -164,13 +166,21 @@ func (s *Server) listenPlain(ctx context.Context, addr string, handler http.Hand
 }
 
 // listenTLSAuto starts an HTTPS server using certmagic for automatic TLS.
-func (s *Server) listenTLSAuto(_ context.Context, handler http.Handler) error {
+func (s *Server) listenTLSAuto(ctx context.Context, handler http.Handler) error {
 	domain := s.cfg.Site.Domain
 	slog.Info("starting HTTPS server with auto TLS", "domain", domain)
 
-	// certmagic.HTTPS blocks until the server stops.
-	// It handles certificate provisioning and renewal automatically.
-	return fmt.Errorf("server: auto TLS via certmagic requires the certmagic dependency; domain=%s", domain)
+	certmagic.DefaultACME.Email = s.cfg.TLS.Email
+	certmagic.DefaultACME.Agreed = true
+	if s.cfg.TLS.Staging {
+		certmagic.DefaultACME.CA = certmagic.LetsEncryptStagingCA
+	}
+
+	certmagic.Default.Storage = &certmagic.FileStorage{
+		Path: filepath.Join(s.siteDir, ".certs"),
+	}
+
+	return certmagic.HTTPS([]string{domain}, handler)
 }
 
 // listenTLSManual starts an HTTPS server using manually provided certificate files.

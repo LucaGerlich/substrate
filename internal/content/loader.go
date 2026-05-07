@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Load walks the content directory, parses all .md files, and builds a Site.
@@ -80,8 +82,16 @@ func Load(contentDir string) (*Site, error) {
 		return nil, err
 	}
 
-	for _, sec := range site.Sections {
+	for name, sec := range site.Sections {
 		sortPagesByDateDesc(sec.Pages)
+		// Load _section.yaml if present.
+		sectionYAML := filepath.Join(contentDir, name, "_section.yaml")
+		if data, err := os.ReadFile(sectionYAML); err == nil {
+			var cfg SectionConfig
+			if err := yaml.Unmarshal(data, &cfg); err == nil {
+				sec.Config = cfg
+			}
+		}
 	}
 
 	// Sort global Pages list by date descending for feeds, sitemaps, etc.

@@ -17,6 +17,8 @@ func main() {
 	root.AddCommand(initCmd())
 	root.AddCommand(upCmd())
 	root.AddCommand(versionCmd())
+	root.AddCommand(importCmd())
+	root.AddCommand(backupCmd())
 
 	if err := root.Execute(); err != nil {
 		os.Exit(1)

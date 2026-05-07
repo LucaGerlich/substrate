@@ -1,0 +1,20 @@
+{{define "title"}}Search — {{.Site.Title}}{{end}}
+{{define "content"}}
+<h1>Search</h1>
+<form method="GET" action="/search">
+	<input type="search" name="q" value="{{if .Page}}{{.Page.Title}}{{end}}" placeholder="Search..." autofocus>
+	<button type="submit">Search</button>
+</form>
+{{if .Section}}
+{{if .Section.Pages}}
+<p>{{len .Section.Pages}} result{{if gt (len .Section.Pages) 1}}s{{end}} found</p>
+<ul>
+{{range .Section.Pages}}
+	<li><a href="{{.Permalink}}">{{.Title}}</a>{{if .Description}} — {{.Description}}{{end}}</li>
+{{end}}
+</ul>
+{{else}}
+<p>No results found.</p>
+{{end}}
+{{end}}
+{{end}}

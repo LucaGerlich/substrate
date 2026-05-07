@@ -6,4 +6,11 @@
 	<li><a href="{{.Permalink}}">{{.Title}}</a> — <time>{{formatDate .Date}}</time></li>
 {{end}}
 </ul>
+{{if .Pagination}}
+<nav class="pagination" aria-label="Pages">
+	{{if .Pagination.HasPrev}}<a href="{{.Pagination.PrevURL}}">&larr; Newer</a>{{end}}
+	{{if and .Pagination.HasPrev .Pagination.HasNext}} &middot; {{end}}
+	{{if .Pagination.HasNext}}<a href="{{.Pagination.NextURL}}">Older &rarr;</a>{{end}}
+</nav>
+{{end}}
 {{end}}

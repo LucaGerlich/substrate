@@ -5,6 +5,14 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>{{block "title" .}}{{.Site.Title}}{{end}}</title>
 	<meta name="description" content="{{block "description" .}}{{.Site.Description}}{{end}}">
+	{{if .Page}}<link rel="canonical" href="https://{{.Site.Domain}}{{.Page.Permalink}}">
+	<meta property="og:title" content="{{.Page.Title}}">
+	<meta property="og:description" content="{{if .Page.Description}}{{.Page.Description}}{{else}}{{.Site.Description}}{{end}}">
+	<meta property="og:type" content="article">
+	<meta property="og:url" content="https://{{.Site.Domain}}{{.Page.Permalink}}">
+	{{if hasExtra .Page "image"}}<meta property="og:image" content="{{getExtra .Page "image"}}">
+	{{end}}{{end}}
+	<link rel="alternate" type="application/rss+xml" title="{{.Site.Title}} RSS" href="/feed.xml">
 	<link rel="stylesheet" href="/static/style.css">
 	{{block "head" .}}{{end}}
 </head>

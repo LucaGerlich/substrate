@@ -13,6 +13,7 @@
 
 <div class="card">
 	<form method="POST" action="/admin/settings">
+		<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 		<div class="form-group">
 			<label for="site_title">Site Title</label>
 			<input type="text" id="site_title" name="site_title" value="{{.SiteTitle}}">

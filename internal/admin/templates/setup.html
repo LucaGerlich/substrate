@@ -72,6 +72,7 @@
 		<div class="alert-error">{{.Error}}</div>
 		{{end}}
 		<form method="POST" action="/admin/setup">
+			<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 			<div class="form-group">
 				<label for="username">Username</label>
 				<input type="text" id="username" name="username" required autocomplete="username" autofocus>

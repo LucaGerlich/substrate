@@ -549,7 +549,7 @@ func TestSecurityHeadersMiddleware_SetsAllHeaders(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := securityHeadersMiddleware(inner)
+	handler := securityHeadersMiddleware(false)(inner)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -559,6 +559,41 @@ func TestSecurityHeadersMiddleware_SetsAllHeaders(t *testing.T) {
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
 	assert.Equal(t, "strict-origin-when-cross-origin", rec.Header().Get("Referrer-Policy"))
+	assert.NotEmpty(t, rec.Header().Get("Content-Security-Policy"))
+	assert.NotEmpty(t, rec.Header().Get("Permissions-Policy"))
+	assert.Empty(t, rec.Header().Get("Strict-Transport-Security"), "HSTS should not be set without TLS")
+}
+
+func TestSecurityHeadersMiddleware_HSTSWithTLS(t *testing.T) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	handler := securityHeadersMiddleware(true)(inner)
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	assert.Contains(t, rec.Header().Get("Strict-Transport-Security"), "max-age=31536000")
+}
+
+func TestSecurityHeadersMiddleware_EditorCSPRelaxed(t *testing.T) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	handler := securityHeadersMiddleware(false)(inner)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/editor/index.html", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	csp := rec.Header().Get("Content-Security-Policy")
+	assert.Contains(t, csp, "'unsafe-inline'")
+	assert.Contains(t, csp, "blob:")
 }
 
 // renderPage helper variable to test that renderPage passes Content as template.HTML.

@@ -5,6 +5,13 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>{{block "title" .}}Substrate Admin{{end}}</title>
 	<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+	<script>
+		// Configure HTMX to include CSRF token from cookie on every request.
+		document.addEventListener('htmx:configRequest', function(evt) {
+			var match = document.cookie.match(/(?:^|;\s*)_csrf=([^;]*)/);
+			if (match) { evt.detail.headers['X-CSRF-Token'] = match[1]; }
+		});
+	</script>
 	<style>
 		*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 		:root {
@@ -184,6 +191,7 @@
 			</nav>
 			<div class="sidebar-footer">
 				<form method="POST" action="/admin/logout">
+					<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 					<button type="submit">Logout</button>
 				</form>
 			</div>

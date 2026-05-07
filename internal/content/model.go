@@ -14,6 +14,7 @@ type Page struct {
 	Content     string
 	HTML        string
 	Date        time.Time
+	PublishAt   time.Time
 	Draft       bool
 	Tags        []string
 	Extra       map[string]any

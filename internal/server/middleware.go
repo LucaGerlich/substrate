@@ -69,11 +69,35 @@ func recoveryMiddleware(next http.Handler) http.Handler {
 }
 
 // securityHeadersMiddleware sets standard security headers on every response.
-func securityHeadersMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		next.ServeHTTP(w, r)
-	})
+// It applies a strict Content-Security-Policy for most paths, with a relaxed
+// policy for the editor SPA (which needs inline scripts for React).
+// HSTS is only set when TLS is enabled.
+func securityHeadersMiddleware(tlsEnabled bool) func(http.Handler) http.Handler {
+	// Default CSP for public site and admin.
+	defaultCSP := "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'"
+	// Relaxed CSP for the TipTap editor SPA (React needs eval in dev, inline scripts).
+	editorCSP := "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'"
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("X-Frame-Options", "DENY")
+			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+			// Apply path-specific CSP.
+			if strings.HasPrefix(r.URL.Path, "/admin/editor") {
+				w.Header().Set("Content-Security-Policy", editorCSP)
+			} else {
+				w.Header().Set("Content-Security-Policy", defaultCSP)
+			}
+
+			// HSTS only when TLS is active.
+			if tlsEnabled {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }

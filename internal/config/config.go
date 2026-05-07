@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -146,6 +147,41 @@ func (c *Config) Warnings() []string {
 		))
 	}
 	return warnings
+}
+
+// ApplyEnvOverrides reads SUBSTRATE_* environment variables and overrides
+// the corresponding config fields. Empty env vars are ignored (no override).
+// Precedence: File → ApplyDefaults → ApplyEnvOverrides → CLI flags → Validate.
+func (c *Config) ApplyEnvOverrides() {
+	if v := os.Getenv("SUBSTRATE_SITE_TITLE"); v != "" {
+		c.Site.Title = v
+	}
+	if v := os.Getenv("SUBSTRATE_SITE_DOMAIN"); v != "" {
+		c.Site.Domain = v
+	}
+	if v := os.Getenv("SUBSTRATE_SITE_DESCRIPTION"); v != "" {
+		c.Site.Description = v
+	}
+	if v := os.Getenv("SUBSTRATE_SERVER_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil && port > 0 {
+			c.Server.Port = port
+		}
+	}
+	if v := os.Getenv("SUBSTRATE_SERVER_HOST"); v != "" {
+		c.Server.Host = v
+	}
+	if v := os.Getenv("SUBSTRATE_DATABASE_DRIVER"); v != "" {
+		c.Database.Driver = v
+	}
+	if v := os.Getenv("SUBSTRATE_DATABASE_DSN"); v != "" {
+		c.Database.DSN = v
+	}
+	if v := os.Getenv("SUBSTRATE_TLS_MODE"); v != "" {
+		c.TLS.Mode = v
+	}
+	if v := os.Getenv("SUBSTRATE_TLS_EMAIL"); v != "" {
+		c.TLS.Email = v
+	}
 }
 
 func (c *Config) ResolveDSN(siteDir string) string {

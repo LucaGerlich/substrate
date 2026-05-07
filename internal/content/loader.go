@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Load walks the content directory, parses all .md files, and builds a Site.
@@ -49,6 +50,11 @@ func Load(contentDir string) (*Site, error) {
 			return nil
 		}
 
+		// Skip pages scheduled for future publication.
+		if !page.PublishAt.IsZero() && page.PublishAt.After(time.Now()) {
+			return nil
+		}
+
 		site.Pages = append(site.Pages, page)
 
 		if relPath == "index.md" {
@@ -77,6 +83,9 @@ func Load(contentDir string) (*Site, error) {
 	for _, sec := range site.Sections {
 		sortPagesByDateDesc(sec.Pages)
 	}
+
+	// Sort global Pages list by date descending for feeds, sitemaps, etc.
+	sortPagesByDateDesc(site.Pages)
 
 	return site, nil
 }

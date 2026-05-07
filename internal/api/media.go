@@ -85,12 +85,14 @@ func (a *API) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Resize images if wider than maxImageWidth.
+	// Resize images if wider than maxImageWidth, and generate thumbnails.
+	var thumbnails map[string]string
 	if imageExtensions[ext] {
 		if resizeErr := resizeIfNeeded(destPath); resizeErr != nil {
 			// Non-fatal: log but don't fail the upload.
 			fmt.Fprintf(os.Stderr, "media: resize warning: %v\n", resizeErr)
 		}
+		thumbnails = generateThumbnails(destPath, mediaDir, hashHex, ext)
 	}
 
 	if err := a.gitRepo.CommitAll("media: upload " + filename); err != nil {
@@ -98,10 +100,14 @@ func (a *API) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jsonResponse(w, http.StatusOK, map[string]string{
+	resp := map[string]any{
 		"filename": filename,
 		"url":      "/media/" + filename,
-	})
+	}
+	if thumbnails != nil {
+		resp["thumbnails"] = thumbnails
+	}
+	jsonResponse(w, http.StatusOK, resp)
 }
 
 // listMedia returns all files in the media/ directory.
@@ -171,6 +177,41 @@ func (a *API) deleteMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// thumbnailWidths are the widths at which thumbnails are generated.
+var thumbnailWidths = []int{300, 600}
+
+// generateThumbnails creates resized variants of an image.
+// Returns a map of width -> URL for the generated thumbnails.
+// Non-fatal: if any thumbnail fails, it is simply omitted from the result.
+func generateThumbnails(srcPath, mediaDir, hashHex, ext string) map[string]string {
+	img, err := imaging.Open(srcPath)
+	if err != nil {
+		return nil
+	}
+
+	result := make(map[string]string)
+	for _, width := range thumbnailWidths {
+		// Don't upscale: skip if original is smaller than thumbnail width.
+		if img.Bounds().Dx() <= width {
+			continue
+		}
+
+		thumb := imaging.Resize(img, width, 0, imaging.Lanczos)
+		thumbName := fmt.Sprintf("%s_%d%s", hashHex, width, ext)
+		thumbPath := filepath.Join(mediaDir, thumbName)
+
+		if err := imaging.Save(thumb, thumbPath); err != nil {
+			continue
+		}
+		result[fmt.Sprintf("%d", width)] = "/media/" + thumbName
+	}
+
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }
 
 // resizeIfNeeded opens an image and resizes it if the width exceeds maxImageWidth.

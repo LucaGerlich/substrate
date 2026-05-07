@@ -14,10 +14,11 @@ import (
 
 // PageData holds all data passed to a template during rendering.
 type PageData struct {
-	Site    SiteData
-	Page    *content.Page
-	Section *content.Section
-	Content template.HTML
+	Site       SiteData
+	Page       *content.Page
+	Section    *content.Section
+	Content    template.HTML
+	Pagination *content.Pagination
 }
 
 // SiteData holds site-wide metadata used across all templates.
@@ -143,11 +144,30 @@ func defaultFuncMap() template.FuncMap {
 		"formatDate": func(t time.Time) string {
 			return t.Format("Jan 2, 2006")
 		},
+		"formatDateISO": func(t time.Time) string {
+			if t.IsZero() {
+				return ""
+			}
+			return t.Format("2006-01-02")
+		},
 		"now": func() time.Time {
 			return time.Now()
 		},
 		"upper": strings.ToUpper,
 		"lower": strings.ToLower,
 		"join":  strings.Join,
+		"hasExtra": func(page *content.Page, key string) bool {
+			if page == nil {
+				return false
+			}
+			_, ok := page.Extra[key]
+			return ok
+		},
+		"getExtra": func(page *content.Page, key string) any {
+			if page == nil {
+				return nil
+			}
+			return page.Extra[key]
+		},
 	}
 }

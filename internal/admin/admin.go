@@ -12,6 +12,7 @@ import (
 	"github.com/lucagerlich/substrate/internal/auth"
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/ratelimit"
 )
 
 // Admin holds all dependencies needed by the admin panel handlers.
@@ -114,12 +115,20 @@ func New(deps Deps) (*Admin, error) {
 // RegisterRoutes registers all /admin/* routes on the given mux.
 // Public routes (login, setup) are registered without auth middleware.
 // Protected routes are wrapped with RequireAuth.
-func (a *Admin) RegisterRoutes(mux *http.ServeMux) {
+// The loginLimiter is applied to POST /admin/login to prevent brute force (nil-safe).
+func (a *Admin) RegisterRoutes(mux *http.ServeMux, loginLimiter *ratelimit.Limiter) {
 	requireAuth := auth.RequireAuth(a.sessions)
 
 	// Public routes (no auth required).
 	mux.Handle("GET /admin/login", a.sessions.LoadAndSave(http.HandlerFunc(a.showLogin)))
-	mux.Handle("POST /admin/login", a.sessions.LoadAndSave(http.HandlerFunc(a.handleLogin)))
+
+	// Login POST with optional rate limiting.
+	var loginHandler http.Handler = http.HandlerFunc(a.handleLogin)
+	if loginLimiter != nil {
+		loginHandler = loginLimiter.Middleware()(loginHandler)
+	}
+	mux.Handle("POST /admin/login", a.sessions.LoadAndSave(loginHandler))
+
 	mux.Handle("GET /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.showSetup)))
 	mux.Handle("POST /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.handleSetup)))
 

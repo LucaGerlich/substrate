@@ -13,7 +13,10 @@ import (
 	"github.com/lucagerlich/substrate/internal/api"
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/csrf"
 	"github.com/lucagerlich/substrate/internal/gitops"
+	"github.com/lucagerlich/substrate/internal/ratelimit"
+	"github.com/lucagerlich/substrate/internal/search"
 	"github.com/lucagerlich/substrate/internal/store"
 	"github.com/lucagerlich/substrate/internal/theme"
 )
@@ -27,6 +30,7 @@ type Deps struct {
 	Site    *content.Site
 	Theme   *theme.Theme
 	SiteDir string
+	Version string
 
 	// Phase 2: auth, admin, API, forms, git.
 	SessionManager *scs.SessionManager
@@ -34,6 +38,14 @@ type Deps struct {
 	API            *api.API
 	FormHandler    http.HandlerFunc
 	GitRepo        *gitops.Repo
+
+	// Phase 2.5: rate limiters (nil-safe).
+	LoginLimiter *ratelimit.Limiter
+	APILimiter   *ratelimit.Limiter
+	FormLimiter  *ratelimit.Limiter
+
+	// Phase 2.5: full-text search (nil-safe).
+	Searcher search.Searcher
 }
 
 // Server is the HTTP server that serves the Substrate site.
@@ -44,10 +56,16 @@ type Server struct {
 	theme          *theme.Theme
 	mux            *http.ServeMux
 	siteDir        string
+	version        string
+	startTime      time.Time
 	sessionManager *scs.SessionManager
 	admin          *admin.Admin
 	api            *api.API
 	formHandler    http.HandlerFunc
+	loginLimiter   *ratelimit.Limiter
+	apiLimiter     *ratelimit.Limiter
+	formLimiter    *ratelimit.Limiter
+	searcher       search.Searcher
 }
 
 // New creates a new Server and registers all routes.
@@ -59,10 +77,16 @@ func New(deps Deps) *Server {
 		theme:          deps.Theme,
 		mux:            http.NewServeMux(),
 		siteDir:        deps.SiteDir,
+		version:        deps.Version,
+		startTime:      time.Now(),
 		sessionManager: deps.SessionManager,
 		admin:          deps.Admin,
 		api:            deps.API,
 		formHandler:    deps.FormHandler,
+		loginLimiter:   deps.LoginLimiter,
+		apiLimiter:     deps.APILimiter,
+		formLimiter:    deps.FormLimiter,
+		searcher:       deps.Searcher,
 	}
 	s.registerRoutes()
 	return s
@@ -71,18 +95,25 @@ func New(deps Deps) *Server {
 // Handler returns the mux wrapped in the middleware chain.
 // Middleware order (outermost first):
 //
-//	securityHeaders -> logging -> recovery -> sessionLoadAndSave -> mux
+//	securityHeaders -> logging -> recovery -> sessionLoadAndSave -> csrf -> mux
 //
 // The session middleware wraps the entire mux so that both admin and API
 // routes have access to session data.
 func (s *Server) Handler() http.Handler {
 	var handler http.Handler = s.mux
+
+	// CSRF protection (innermost — needs session context).
+	csrfCfg := csrf.Config{
+		Secure: s.cfg.TLS.Mode != "off",
+	}
+	handler = csrf.Protect(csrfCfg)(handler)
+
 	if s.sessionManager != nil {
 		handler = s.sessionManager.LoadAndSave(handler)
 	}
 	handler = recoveryMiddleware(handler)
 	handler = loggingMiddleware(handler)
-	handler = securityHeadersMiddleware(handler)
+	handler = securityHeadersMiddleware(s.cfg.TLS.Mode != "off")(handler)
 	return handler
 }
 

@@ -24,6 +24,7 @@ var knownFrontmatterKeys = map[string]bool{
 	"date":        true,
 	"draft":       true,
 	"tags":        true,
+	"publish_at":  true,
 }
 
 // newMarkdown builds the shared goldmark instance with all required extensions.
@@ -82,6 +83,7 @@ func Parse(source []byte, filePath string) (*Page, error) {
 
 	page.Draft = boolFromMeta(fm, "draft")
 	page.Date = dateFromMeta(fm, "date")
+	page.PublishAt = dateFromMeta(fm, "publish_at")
 	page.Tags = stringsFromMeta(fm, "tags")
 
 	for k, v := range fm {

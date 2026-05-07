@@ -59,7 +59,7 @@ func setupTestAPI(t *testing.T) (*API, *http.ServeMux, string) {
 
 	mux := http.NewServeMux()
 	// Register routes without auth middleware for testing.
-	api.RegisterRoutes(mux, func(h http.Handler) http.Handler { return h })
+	api.RegisterRoutes(mux, func(h http.Handler) http.Handler { return h }, nil)
 
 	return api, mux, tmpDir
 }

@@ -173,7 +173,7 @@ func TestShowLogin_RendersForm(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/login", nil)
 	rec := httptest.NewRecorder()
@@ -191,7 +191,7 @@ func TestHandleLogin_ValidCredentials(t *testing.T) {
 	createTestUser(t, db, "admin", "correct-password")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username": {"admin"},
@@ -210,7 +210,7 @@ func TestHandleLogin_InvalidCredentials(t *testing.T) {
 	createTestUser(t, db, "admin", "correct-password")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username": {"admin"},
@@ -229,7 +229,7 @@ func TestHandleLogin_UnknownUser(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username": {"nonexistent"},
@@ -251,7 +251,7 @@ func TestHandleLogout(t *testing.T) {
 	createTestUser(t, db, "admin", "password123")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	cookie := injectSession(t, sm, "user_id", "admin")
 
@@ -270,7 +270,7 @@ func TestShowSetup_NoUsers(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/setup", nil)
 	rec := httptest.NewRecorder()
@@ -288,7 +288,7 @@ func TestShowSetup_UsersExist(t *testing.T) {
 	createTestUser(t, db, "admin", "password123")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/setup", nil)
 	rec := httptest.NewRecorder()
@@ -301,7 +301,7 @@ func TestHandleSetup_CreatesUser(t *testing.T) {
 	a, db, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username":         {"myadmin"},
@@ -331,7 +331,7 @@ func TestHandleSetup_PasswordMismatch(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username":         {"myadmin"},
@@ -351,7 +351,7 @@ func TestHandleSetup_PasswordTooShort(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username":         {"myadmin"},
@@ -371,7 +371,7 @@ func TestHandleSetup_EmptyUsername(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username":         {""},
@@ -392,7 +392,7 @@ func TestHandleSetup_UsersAlreadyExist(t *testing.T) {
 	createTestUser(t, db, "admin", "password123")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	form := url.Values{
 		"username":         {"newadmin"},
@@ -414,7 +414,7 @@ func TestShowDashboard_Authenticated(t *testing.T) {
 	cookie := injectSession(t, sm, "user_id", "admin")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
@@ -432,7 +432,7 @@ func TestShowDashboard_Unauthenticated(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/", nil)
 	rec := httptest.NewRecorder()
@@ -450,7 +450,7 @@ func TestShowContentList(t *testing.T) {
 	cookie := injectSession(t, sm, "user_id", "admin")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/content", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
@@ -468,7 +468,7 @@ func TestShowContentList_Unauthenticated(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/content", nil)
 	rec := httptest.NewRecorder()
@@ -486,7 +486,7 @@ func TestShowMediaList_Authenticated(t *testing.T) {
 	cookie := injectSession(t, sm, "user_id", "admin")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/media", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
@@ -506,7 +506,7 @@ func TestShowSubmissions_Authenticated(t *testing.T) {
 	cookie := injectSession(t, sm, "user_id", "admin")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/submissions", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
@@ -526,7 +526,7 @@ func TestShowSettings_Authenticated(t *testing.T) {
 	cookie := injectSession(t, sm, "user_id", "admin")
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/settings", nil)
 	req.AddCookie(&http.Cookie{Name: "session", Value: cookie})
@@ -545,7 +545,7 @@ func TestShowSettings_Unauthenticated(t *testing.T) {
 	a, _, _ := setupTestAdmin(t)
 
 	mux := http.NewServeMux()
-	a.RegisterRoutes(mux)
+	a.RegisterRoutes(mux, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/settings", nil)
 	rec := httptest.NewRecorder()

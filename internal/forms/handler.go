@@ -28,6 +28,18 @@ func Handler(site *content.Site, formStore *FormStore) http.HandlerFunc {
 			return
 		}
 
+		// Honeypot spam protection: if the hidden "website_url" field is filled,
+		// it's a bot. Accept silently (200 OK) but don't save the submission.
+		if honeypot := r.FormValue("website_url"); honeypot != "" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprintf(w, `<!DOCTYPE html>
+<html><head><title>Thank you</title></head>
+<body><h1>Thank you!</h1><p>Your submission has been received.</p>
+<p><a href="%s">Go back</a></p></body></html>`, page.Permalink)
+			return
+		}
+
 		data, validationErr := validateForm(schema, r)
 		if validationErr != "" {
 			http.Error(w, validationErr, http.StatusBadRequest)

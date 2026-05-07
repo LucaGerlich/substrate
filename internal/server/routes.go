@@ -20,6 +20,18 @@ func (s *Server) registerRoutes() {
 	// Favicon — explicit route prevents 404 spam in logs.
 	s.mux.HandleFunc("GET /favicon.ico", s.handleFavicon)
 
+	// Health check — public, unauthenticated, no CSRF.
+	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
+
+	// RSS feed and sitemap — public.
+	s.mux.HandleFunc("GET /feed.xml", s.handleFeed)
+	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
+
+	// Search — public, only registered if a Searcher is configured.
+	if s.searcher != nil {
+		s.mux.HandleFunc("GET /search", s.handleSearch)
+	}
+
 	// Phase 2: Admin, API, editor, and form routes.
 	s.registerPhase2Routes()
 
@@ -37,12 +49,12 @@ func (s *Server) registerRoutes() {
 func (s *Server) registerPhase2Routes() {
 	// Admin HTMX routes (login, setup, dashboard, content, media, etc.).
 	if s.admin != nil {
-		s.admin.RegisterRoutes(s.mux)
+		s.admin.RegisterRoutes(s.mux, s.loginLimiter)
 	}
 
-	// JSON API routes protected by auth middleware.
+	// JSON API routes protected by auth middleware + optional rate limiter.
 	if s.api != nil && s.sessionManager != nil {
-		s.api.RegisterRoutes(s.mux, auth.RequireAuth(s.sessionManager))
+		s.api.RegisterRoutes(s.mux, auth.RequireAuth(s.sessionManager), s.apiLimiter)
 	}
 
 	// TipTap editor SPA served from embedded assets, protected by auth.
@@ -56,9 +68,13 @@ func (s *Server) registerPhase2Routes() {
 		}
 	}
 
-	// Form submission POST route — public, no auth required.
+	// Form submission POST route — public, no auth required, rate limited.
 	if s.formHandler != nil {
-		s.mux.HandleFunc("POST /forms/{formID}", s.formHandler)
+		var handler http.Handler = http.HandlerFunc(s.formHandler)
+		if s.formLimiter != nil {
+			handler = s.formLimiter.Middleware()(handler)
+		}
+		s.mux.Handle("POST /forms/{formID}", handler)
 	}
 }
 

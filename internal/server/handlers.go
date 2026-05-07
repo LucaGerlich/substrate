@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/lucagerlich/substrate/internal/content"
 	"github.com/lucagerlich/substrate/internal/theme"
 )
 
@@ -104,9 +106,19 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request, sectionName,
 func (s *Server) handlePageOrSection(w http.ResponseWriter, r *http.Request, slug string) {
 	// Check if slug is a section.
 	if section, ok := s.site.Sections[slug]; ok {
+		pageNum := 1
+		if p := r.URL.Query().Get("page"); p != "" {
+			if n, err := strconv.Atoi(p); err == nil && n > 0 {
+				pageNum = n
+			}
+		}
+
+		pag := content.Paginate(section.Pages, pageNum, content.DefaultPerPage, "/"+slug)
+
 		data := theme.PageData{
-			Site:    s.siteData(),
-			Section: section,
+			Site:       s.siteData(),
+			Section:    &content.Section{Name: section.Name, Pages: pag.Pages},
+			Pagination: &pag,
 		}
 
 		if err := s.theme.Render(w, "list", data); err != nil {

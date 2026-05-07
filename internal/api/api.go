@@ -7,6 +7,7 @@ import (
 
 	"github.com/lucagerlich/substrate/internal/content"
 	"github.com/lucagerlich/substrate/internal/gitops"
+	"github.com/lucagerlich/substrate/internal/ratelimit"
 	"github.com/lucagerlich/substrate/internal/store"
 )
 
@@ -42,24 +43,35 @@ func New(deps Deps) *API {
 
 // RegisterRoutes mounts all API endpoints on the given mux.
 // The requireAuth function wraps handlers that need authentication.
-func (a *API) RegisterRoutes(mux *http.ServeMux, requireAuth func(http.Handler) http.Handler) {
+// The apiLimiter (if non-nil) rate limits all API requests per IP.
+func (a *API) RegisterRoutes(mux *http.ServeMux, requireAuth func(http.Handler) http.Handler, apiLimiter *ratelimit.Limiter) {
+	// wrap applies auth and optional rate limiting.
+	wrap := func(h http.HandlerFunc) http.Handler {
+		var handler http.Handler = h
+		handler = requireAuth(handler)
+		if apiLimiter != nil {
+			handler = apiLimiter.Middleware()(handler)
+		}
+		return handler
+	}
+
 	// Content endpoints.
-	mux.Handle("GET /api/content", requireAuth(http.HandlerFunc(a.listContent)))
-	mux.Handle("POST /api/content", requireAuth(http.HandlerFunc(a.createContent)))
-	mux.Handle("GET /api/content/{path...}", requireAuth(http.HandlerFunc(a.getContent)))
-	mux.Handle("PUT /api/content/{path...}", requireAuth(http.HandlerFunc(a.updateContent)))
-	mux.Handle("DELETE /api/content/{path...}", requireAuth(http.HandlerFunc(a.deleteContent)))
+	mux.Handle("GET /api/content", wrap(a.listContent))
+	mux.Handle("POST /api/content", wrap(a.createContent))
+	mux.Handle("GET /api/content/{path...}", wrap(a.getContent))
+	mux.Handle("PUT /api/content/{path...}", wrap(a.updateContent))
+	mux.Handle("DELETE /api/content/{path...}", wrap(a.deleteContent))
 
 	// Media endpoints.
-	mux.Handle("GET /api/media", requireAuth(http.HandlerFunc(a.listMedia)))
-	mux.Handle("POST /api/media", requireAuth(http.HandlerFunc(a.uploadMedia)))
-	mux.Handle("DELETE /api/media/{filename}", requireAuth(http.HandlerFunc(a.deleteMedia)))
+	mux.Handle("GET /api/media", wrap(a.listMedia))
+	mux.Handle("POST /api/media", wrap(a.uploadMedia))
+	mux.Handle("DELETE /api/media/{filename}", wrap(a.deleteMedia))
 
 	// Settings endpoints.
-	mux.Handle("GET /api/settings", requireAuth(http.HandlerFunc(a.getSettings)))
-	mux.Handle("PUT /api/settings", requireAuth(http.HandlerFunc(a.updateSettings)))
+	mux.Handle("GET /api/settings", wrap(a.getSettings))
+	mux.Handle("PUT /api/settings", wrap(a.updateSettings))
 
 	// Submissions endpoints.
-	mux.Handle("GET /api/submissions", requireAuth(http.HandlerFunc(a.listSubmissions)))
-	mux.Handle("DELETE /api/submissions/{id}", requireAuth(http.HandlerFunc(a.deleteSubmission)))
+	mux.Handle("GET /api/submissions", wrap(a.listSubmissions))
+	mux.Handle("DELETE /api/submissions/{id}", wrap(a.deleteSubmission))
 }

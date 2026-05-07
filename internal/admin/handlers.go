@@ -7,17 +7,20 @@ import (
 
 	"github.com/lucagerlich/substrate/internal/auth"
 	"github.com/lucagerlich/substrate/internal/content"
+	"github.com/lucagerlich/substrate/internal/csrf"
 	"github.com/lucagerlich/substrate/internal/store"
 )
 
 // loginData is the template data for login.html.
 type loginData struct {
-	Error string
+	Error     string
+	CSRFToken string
 }
 
 // setupData is the template data for setup.html.
 type setupData struct {
-	Error string
+	Error     string
+	CSRFToken string
 }
 
 // dashboardData is the template data for dashboard.html.
@@ -26,12 +29,14 @@ type dashboardData struct {
 	PageCount    int
 	SectionCount int
 	RecentPages  []*content.Page
+	CSRFToken    string
 }
 
 // contentListData is the template data for content_list.html.
 type contentListData struct {
 	ActiveNav string
 	Pages     []*content.Page
+	CSRFToken string
 }
 
 // mediaFile represents a media file for the template.
@@ -43,6 +48,7 @@ type mediaFile struct {
 type mediaListData struct {
 	ActiveNav string
 	Files     []mediaFile
+	CSRFToken string
 }
 
 // submission represents a form submission for the template.
@@ -57,6 +63,7 @@ type submission struct {
 type submissionsData struct {
 	ActiveNav   string
 	Submissions []submission
+	CSRFToken   string
 }
 
 // settingsData is the template data for settings.html.
@@ -67,15 +74,18 @@ type settingsData struct {
 	SiteDomain      string
 	Success         bool
 	Error           string
+	CSRFToken       string
 }
 
 func (a *Admin) showLogin(w http.ResponseWriter, r *http.Request) {
-	a.renderTemplate(w, "login", loginData{})
+	a.renderTemplate(w, "login", loginData{
+		CSRFToken: csrf.TokenFromContext(r.Context()),
+	})
 }
 
 func (a *Admin) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		a.renderTemplate(w, "login", loginData{Error: "Invalid form data"})
+		a.renderTemplate(w, "login", loginData{Error: "Invalid form data", CSRFToken: csrf.TokenFromContext(r.Context())})
 		return
 	}
 
@@ -85,16 +95,16 @@ func (a *Admin) handleLogin(w http.ResponseWriter, r *http.Request) {
 	user, err := a.authStore.GetUserByUsername(r.Context(), username)
 	if err != nil {
 		if err == store.ErrNotFound {
-			a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+			a.renderTemplate(w, "login", loginData{Error: "Invalid username or password", CSRFToken: csrf.TokenFromContext(r.Context())})
 			return
 		}
 		log.Printf("admin: login lookup error: %v", err)
-		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password", CSRFToken: csrf.TokenFromContext(r.Context())})
 		return
 	}
 
 	if err := auth.CheckPassword(user.Password, password); err != nil {
-		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password"})
+		a.renderTemplate(w, "login", loginData{Error: "Invalid username or password", CSRFToken: csrf.TokenFromContext(r.Context())})
 		return
 	}
 
@@ -125,7 +135,7 @@ func (a *Admin) showSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.renderTemplate(w, "setup", setupData{})
+	a.renderTemplate(w, "setup", setupData{CSRFToken: csrf.TokenFromContext(r.Context())})
 }
 
 func (a *Admin) handleSetup(w http.ResponseWriter, r *http.Request) {
@@ -140,8 +150,10 @@ func (a *Admin) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tok := csrf.TokenFromContext(r.Context())
+
 	if err := r.ParseForm(); err != nil {
-		a.renderTemplate(w, "setup", setupData{Error: "Invalid form data"})
+		a.renderTemplate(w, "setup", setupData{Error: "Invalid form data", CSRFToken: tok})
 		return
 	}
 
@@ -150,31 +162,31 @@ func (a *Admin) handleSetup(w http.ResponseWriter, r *http.Request) {
 	confirmPassword := r.FormValue("confirm_password")
 
 	if username == "" {
-		a.renderTemplate(w, "setup", setupData{Error: "Username is required"})
+		a.renderTemplate(w, "setup", setupData{Error: "Username is required", CSRFToken: tok})
 		return
 	}
 
 	if len(password) < 8 {
-		a.renderTemplate(w, "setup", setupData{Error: "Password must be at least 8 characters"})
+		a.renderTemplate(w, "setup", setupData{Error: "Password must be at least 8 characters", CSRFToken: tok})
 		return
 	}
 
 	if password != confirmPassword {
-		a.renderTemplate(w, "setup", setupData{Error: "Passwords do not match"})
+		a.renderTemplate(w, "setup", setupData{Error: "Passwords do not match", CSRFToken: tok})
 		return
 	}
 
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		log.Printf("admin: setup hash password error: %v", err)
-		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account"})
+		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account", CSRFToken: tok})
 		return
 	}
 
 	_, err = a.authStore.CreateUser(r.Context(), username, hash)
 	if err != nil {
 		log.Printf("admin: setup create user error: %v", err)
-		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account"})
+		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account", CSRFToken: tok})
 		return
 	}
 
@@ -199,6 +211,7 @@ func (a *Admin) showDashboard(w http.ResponseWriter, r *http.Request) {
 		PageCount:    pageCount,
 		SectionCount: sectionCount,
 		RecentPages:  recentPages,
+		CSRFToken:    csrf.TokenFromContext(r.Context()),
 	}
 	a.renderLayoutTemplate(w, "dashboard", data)
 }
@@ -207,6 +220,7 @@ func (a *Admin) showContentList(w http.ResponseWriter, r *http.Request) {
 	data := contentListData{
 		ActiveNav: "content",
 		Pages:     a.site.Pages,
+		CSRFToken: csrf.TokenFromContext(r.Context()),
 	}
 	a.renderLayoutTemplate(w, "content_list", data)
 }
@@ -215,6 +229,7 @@ func (a *Admin) showMediaList(w http.ResponseWriter, r *http.Request) {
 	data := mediaListData{
 		ActiveNav: "media",
 		Files:     []mediaFile{},
+		CSRFToken: csrf.TokenFromContext(r.Context()),
 	}
 	a.renderLayoutTemplate(w, "media_list", data)
 }
@@ -223,6 +238,7 @@ func (a *Admin) showSubmissions(w http.ResponseWriter, r *http.Request) {
 	data := submissionsData{
 		ActiveNav:   "submissions",
 		Submissions: []submission{},
+		CSRFToken:   csrf.TokenFromContext(r.Context()),
 	}
 	a.renderLayoutTemplate(w, "submissions", data)
 }
@@ -233,15 +249,19 @@ func (a *Admin) showSettings(w http.ResponseWriter, r *http.Request) {
 		SiteTitle:       a.cfg.Site.Title,
 		SiteDescription: a.cfg.Site.Description,
 		SiteDomain:      a.cfg.Site.Domain,
+		CSRFToken:       csrf.TokenFromContext(r.Context()),
 	}
 	a.renderLayoutTemplate(w, "settings", data)
 }
 
 func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
+	tok := csrf.TokenFromContext(r.Context())
+
 	if err := r.ParseForm(); err != nil {
 		data := settingsData{
 			ActiveNav: "settings",
 			Error:     "Invalid form data",
+			CSRFToken: tok,
 		}
 		a.renderLayoutTemplate(w, "settings", data)
 		return
@@ -257,6 +277,7 @@ func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
 		SiteDescription: a.cfg.Site.Description,
 		SiteDomain:      a.cfg.Site.Domain,
 		Success:         true,
+		CSRFToken:       tok,
 	}
 	a.renderLayoutTemplate(w, "settings", data)
 }

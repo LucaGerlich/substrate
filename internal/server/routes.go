@@ -35,6 +35,12 @@ func (s *Server) registerRoutes() {
 	// Phase 2: Admin, API, editor, and form routes.
 	s.registerPhase2Routes()
 
+	// Robots.txt — public.
+	s.mux.HandleFunc("GET /robots.txt", s.handleRobotsTxt)
+
+	// URL redirects from config.
+	s.registerRedirects()
+
 	// Index — exact match on /.
 	s.mux.HandleFunc("GET /{$}", s.handleIndex)
 

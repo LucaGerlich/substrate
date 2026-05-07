@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
 )
 
@@ -26,6 +27,7 @@ type SiteData struct {
 	Title       string
 	Domain      string
 	Description string
+	Menus       []config.MenuItem
 }
 
 // Theme manages template loading, inheritance, and rendering.

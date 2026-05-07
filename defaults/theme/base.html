@@ -18,7 +18,12 @@
 </head>
 <body>
 	<header>
-		<nav><a href="/">{{.Site.Title}}</a></nav>
+		<nav>
+			<a href="/">{{.Site.Title}}</a>
+			{{range .Site.Menus}}
+			<a href="{{.URL}}">{{.Label}}</a>
+			{{end}}
+		</nav>
 	</header>
 	<main>
 		{{block "content" .}}{{end}}

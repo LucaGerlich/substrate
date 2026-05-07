@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -13,13 +14,43 @@ import (
 
 const CurrentFormatVersion = 1
 
+type MenuItem struct {
+	Label  string `toml:"label"`
+	URL    string `toml:"url"`
+	Weight int    `toml:"weight"`
+}
+
+type EmailConfig struct {
+	Host     string `toml:"host"`
+	Port     int    `toml:"port"`
+	Username string `toml:"username"`
+	Password string `toml:"password"`
+	From     string `toml:"from"`
+	TLS      bool   `toml:"tls"`
+}
+
+type WebhookEndpoint struct {
+	URL    string   `toml:"url"`
+	Events []string `toml:"events"`
+}
+
+type Redirect struct {
+	From   string `toml:"from"`
+	To     string `toml:"to"`
+	Status int    `toml:"status"`
+}
+
 type Config struct {
-	FormatVersion int            `toml:"format_version"`
-	Site          SiteConfig     `toml:"site"`
-	Server        ServerConfig   `toml:"server"`
-	Database      DatabaseConfig `toml:"database"`
-	Backup        BackupConfig   `toml:"backup"`
-	TLS           TLSConfig      `toml:"tls"`
+	FormatVersion int               `toml:"format_version"`
+	Site          SiteConfig        `toml:"site"`
+	Server        ServerConfig      `toml:"server"`
+	Database      DatabaseConfig    `toml:"database"`
+	Backup        BackupConfig      `toml:"backup"`
+	TLS           TLSConfig         `toml:"tls"`
+	Menu          []MenuItem        `toml:"menu"`
+	Email         EmailConfig       `toml:"email"`
+	Webhooks      []WebhookEndpoint `toml:"webhook"`
+	Redirects     []Redirect        `toml:"redirect"`
 }
 
 type SiteConfig struct {
@@ -182,6 +213,9 @@ func (c *Config) ApplyEnvOverrides() {
 	if v := os.Getenv("SUBSTRATE_TLS_EMAIL"); v != "" {
 		c.TLS.Email = v
 	}
+	if v := os.Getenv("SUBSTRATE_EMAIL_PASSWORD"); v != "" {
+		c.Email.Password = v
+	}
 }
 
 func (c *Config) ResolveDSN(siteDir string) string {
@@ -198,4 +232,14 @@ func (c *Config) ToTOML() (string, error) {
 		return "", fmt.Errorf("config: encode toml: %w", err)
 	}
 	return b.String(), nil
+}
+
+// SortedMenu returns menu items sorted by Weight ascending.
+func (c *Config) SortedMenu() []MenuItem {
+	sorted := make([]MenuItem, len(c.Menu))
+	copy(sorted, c.Menu)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].Weight < sorted[j].Weight
+	})
+	return sorted
 }

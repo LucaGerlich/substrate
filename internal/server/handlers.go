@@ -19,6 +19,7 @@ func (s *Server) siteData() theme.SiteData {
 		Title:       s.cfg.Site.Title,
 		Domain:      s.cfg.Site.Domain,
 		Description: s.cfg.Site.Description,
+		Menus:       s.cfg.SortedMenu(),
 	}
 }
 

@@ -36,7 +36,7 @@ func TestCreateUser_Success(t *testing.T) {
 	as := NewAuthStore(db)
 	ctx := context.Background()
 
-	user, err := as.CreateUser(ctx, "admin", "$2a$12$hashedpassword")
+	user, err := as.CreateUser(ctx, "admin", "$2a$12$hashedpassword", "admin")
 	require.NoError(t, err)
 	require.NotNil(t, user)
 
@@ -51,10 +51,10 @@ func TestCreateUser_DuplicateUsername(t *testing.T) {
 	as := NewAuthStore(db)
 	ctx := context.Background()
 
-	_, err := as.CreateUser(ctx, "admin", "$2a$12$hash1")
+	_, err := as.CreateUser(ctx, "admin", "$2a$12$hash1", "admin")
 	require.NoError(t, err)
 
-	_, err = as.CreateUser(ctx, "admin", "$2a$12$hash2")
+	_, err = as.CreateUser(ctx, "admin", "$2a$12$hash2", "admin")
 	assert.Error(t, err)
 }
 
@@ -63,7 +63,7 @@ func TestGetUserByUsername_Found(t *testing.T) {
 	as := NewAuthStore(db)
 	ctx := context.Background()
 
-	created, err := as.CreateUser(ctx, "testuser", "$2a$12$somehash")
+	created, err := as.CreateUser(ctx, "testuser", "$2a$12$somehash", "admin")
 	require.NoError(t, err)
 
 	found, err := as.GetUserByUsername(ctx, "testuser")
@@ -100,9 +100,9 @@ func TestUserCount_WithUsers(t *testing.T) {
 	as := NewAuthStore(db)
 	ctx := context.Background()
 
-	_, err := as.CreateUser(ctx, "user1", "$2a$12$hash1")
+	_, err := as.CreateUser(ctx, "user1", "$2a$12$hash1", "admin")
 	require.NoError(t, err)
-	_, err = as.CreateUser(ctx, "user2", "$2a$12$hash2")
+	_, err = as.CreateUser(ctx, "user2", "$2a$12$hash2", "editor")
 	require.NoError(t, err)
 
 	count, err := as.UserCount(ctx)

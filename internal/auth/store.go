@@ -14,6 +14,7 @@ type User struct {
 	ID        int64
 	Username  string
 	Password  string // bcrypt hash, not plaintext
+	Role      string // "admin" or "editor"
 	CreatedAt time.Time
 }
 
@@ -28,10 +29,14 @@ func NewAuthStore(db *sql.DB) *AuthStore {
 }
 
 // CreateUser inserts a new user and returns the created user.
-func (s *AuthStore) CreateUser(ctx context.Context, username, passwordHash string) (*User, error) {
+// Role should be "admin" or "editor"; defaults to "admin" if empty.
+func (s *AuthStore) CreateUser(ctx context.Context, username, passwordHash, role string) (*User, error) {
+	if role == "" {
+		role = "admin"
+	}
 	result, err := s.db.ExecContext(ctx,
-		"INSERT INTO users (username, password) VALUES (?, ?)",
-		username, passwordHash,
+		"INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
+		username, passwordHash, role,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("auth: create user: %w", err)
@@ -46,6 +51,7 @@ func (s *AuthStore) CreateUser(ctx context.Context, username, passwordHash strin
 		ID:       id,
 		Username: username,
 		Password: passwordHash,
+		Role:     role,
 	}
 
 	err = s.db.QueryRowContext(ctx,
@@ -63,9 +69,9 @@ func (s *AuthStore) CreateUser(ctx context.Context, username, passwordHash strin
 func (s *AuthStore) GetUserByUsername(ctx context.Context, username string) (*User, error) {
 	user := &User{}
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, username, password, created_at FROM users WHERE username = ?",
+		"SELECT id, username, password, role, created_at FROM users WHERE username = ?",
 		username,
-	).Scan(&user.ID, &user.Username, &user.Password, &user.CreatedAt)
+	).Scan(&user.ID, &user.Username, &user.Password, &user.Role, &user.CreatedAt)
 	if err == sql.ErrNoRows {
 		return nil, store.ErrNotFound
 	}
@@ -73,6 +79,98 @@ func (s *AuthStore) GetUserByUsername(ctx context.Context, username string) (*Us
 		return nil, fmt.Errorf("auth: get user by username: %w", err)
 	}
 	return user, nil
+}
+
+// ListUsers returns all users ordered by creation date.
+// Password hashes are omitted from the result.
+func (s *AuthStore) ListUsers(ctx context.Context) ([]*User, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT id, username, role, created_at FROM users ORDER BY created_at")
+	if err != nil {
+		return nil, fmt.Errorf("auth: list users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u := &User{}
+		if err := rows.Scan(&u.ID, &u.Username, &u.Role, &u.CreatedAt); err != nil {
+			return nil, fmt.Errorf("auth: list users scan: %w", err)
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// UpdateUserRole changes the role of a user.
+func (s *AuthStore) UpdateUserRole(ctx context.Context, userID int64, role string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", role, userID)
+	if err != nil {
+		return fmt.Errorf("auth: update user role: %w", err)
+	}
+	return nil
+}
+
+// DeleteUser removes a user by ID.
+func (s *AuthStore) DeleteUser(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", userID)
+	if err != nil {
+		return fmt.Errorf("auth: delete user: %w", err)
+	}
+	return nil
+}
+
+// CreatePasswordReset stores a password reset token for a user.
+func (s *AuthStore) CreatePasswordReset(ctx context.Context, userID int64, token string, expiry time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		"INSERT INTO password_resets (user_id, token, expiry) VALUES (?, ?, ?)",
+		userID, token, expiry.UTC())
+	if err != nil {
+		return fmt.Errorf("auth: create password reset: %w", err)
+	}
+	return nil
+}
+
+// ValidateResetToken checks if a reset token is valid (exists, not expired, not used).
+// Returns the associated user if valid.
+func (s *AuthStore) ValidateResetToken(ctx context.Context, token string) (*User, error) {
+	var userID int64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT user_id FROM password_resets WHERE token = ? AND expiry > CURRENT_TIMESTAMP AND used = 0",
+		token).Scan(&userID)
+	if err == sql.ErrNoRows {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("auth: validate reset token: %w", err)
+	}
+
+	user := &User{}
+	err = s.db.QueryRowContext(ctx,
+		"SELECT id, username, password, role, created_at FROM users WHERE id = ?",
+		userID).Scan(&user.ID, &user.Username, &user.Password, &user.Role, &user.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("auth: get user for reset: %w", err)
+	}
+	return user, nil
+}
+
+// MarkResetUsed marks a password reset token as used.
+func (s *AuthStore) MarkResetUsed(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE password_resets SET used = 1 WHERE token = ?", token)
+	if err != nil {
+		return fmt.Errorf("auth: mark reset used: %w", err)
+	}
+	return nil
+}
+
+// UpdatePassword changes a user's password hash.
+func (s *AuthStore) UpdatePassword(ctx context.Context, userID int64, passwordHash string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE users SET password = ? WHERE id = ?", passwordHash, userID)
+	if err != nil {
+		return fmt.Errorf("auth: update password: %w", err)
+	}
+	return nil
 }
 
 // UserCount returns the total number of users in the database.

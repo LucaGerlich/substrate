@@ -156,7 +156,7 @@ func createTestUser(t *testing.T, db *sql.DB, username, password string) {
 	hash, err := auth.HashPassword(password)
 	require.NoError(t, err)
 
-	_, err = authStore.CreateUser(context.Background(), username, hash)
+	_, err = authStore.CreateUser(context.Background(), username, hash, "admin")
 	require.NoError(t, err)
 }
 

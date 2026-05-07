@@ -42,7 +42,7 @@ func (s *AuthStore) SetupInitialUser(ctx context.Context, username, password str
 		return nil, fmt.Errorf("auth: setup initial user: %w", err)
 	}
 
-	user, err := s.CreateUser(ctx, username, hash)
+	user, err := s.CreateUser(ctx, username, hash, "admin")
 	if err != nil {
 		return nil, fmt.Errorf("auth: setup initial user: %w", err)
 	}

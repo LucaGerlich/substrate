@@ -149,7 +149,7 @@ func TestLoadUser_WithSession_LoadsUser(t *testing.T) {
 	// Create a user in the database
 	hash, err := HashPassword("test-password")
 	require.NoError(t, err)
-	_, err = as.CreateUser(ctx, "testadmin", hash)
+	_, err = as.CreateUser(ctx, "testadmin", hash, "admin")
 	require.NoError(t, err)
 
 	var ctxUser *User

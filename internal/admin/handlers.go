@@ -183,7 +183,7 @@ func (a *Admin) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = a.authStore.CreateUser(r.Context(), username, hash)
+	_, err = a.authStore.CreateUser(r.Context(), username, hash, "admin")
 	if err != nil {
 		log.Printf("admin: setup create user error: %v", err)
 		a.renderTemplate(w, "setup", setupData{Error: "Failed to create account", CSRFToken: tok})

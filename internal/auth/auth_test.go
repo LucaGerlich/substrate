@@ -73,7 +73,7 @@ func TestSetupInitialUser_NoopWhenUsersExist(t *testing.T) {
 	// Create an existing user first
 	hash, err := HashPassword("existing-password")
 	require.NoError(t, err)
-	_, err = as.CreateUser(ctx, "existing", hash)
+	_, err = as.CreateUser(ctx, "existing", hash, "admin")
 	require.NoError(t, err)
 
 	// SetupInitialUser should be a no-op

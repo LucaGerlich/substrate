@@ -81,6 +81,7 @@ func New(deps Deps) (*Admin, error) {
 		"media_list.html",
 		"submissions.html",
 		"settings.html",
+		"users.html",
 	}
 
 	for _, name := range pageTemplates {
@@ -132,12 +133,18 @@ func (a *Admin) RegisterRoutes(mux *http.ServeMux, loginLimiter *ratelimit.Limit
 	mux.Handle("GET /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.showSetup)))
 	mux.Handle("POST /admin/setup", a.sessions.LoadAndSave(http.HandlerFunc(a.handleSetup)))
 
-	// Protected routes (auth required).
+	// Protected routes (auth required — any role).
 	mux.Handle("POST /admin/logout", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.handleLogout))))
 	mux.Handle("GET /admin/{$}", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.showDashboard))))
 	mux.Handle("GET /admin/content", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.showContentList))))
 	mux.Handle("GET /admin/media", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.showMediaList))))
 	mux.Handle("GET /admin/submissions", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.showSubmissions))))
-	mux.Handle("GET /admin/settings", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.showSettings))))
-	mux.Handle("POST /admin/settings", a.sessions.LoadAndSave(requireAuth(http.HandlerFunc(a.handleSettings))))
+
+	// Admin-only routes (settings, user management).
+	requireAdmin := auth.RequireRole(a.sessions, a.authStore, auth.RoleAdmin)
+	mux.Handle("GET /admin/settings", a.sessions.LoadAndSave(requireAdmin(http.HandlerFunc(a.showSettings))))
+	mux.Handle("POST /admin/settings", a.sessions.LoadAndSave(requireAdmin(http.HandlerFunc(a.handleSettings))))
+	mux.Handle("GET /admin/users", a.sessions.LoadAndSave(requireAdmin(http.HandlerFunc(a.showUsers))))
+	mux.Handle("POST /admin/users", a.sessions.LoadAndSave(requireAdmin(http.HandlerFunc(a.handleCreateUser))))
+	mux.Handle("DELETE /admin/users/{id}", a.sessions.LoadAndSave(requireAdmin(http.HandlerFunc(a.handleDeleteUser))))
 }

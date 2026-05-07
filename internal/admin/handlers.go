@@ -1,8 +1,10 @@
 package admin
 
 import (
+	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/lucagerlich/substrate/internal/auth"
@@ -280,6 +282,109 @@ func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:       tok,
 	}
 	a.renderLayoutTemplate(w, "settings", data)
+}
+
+// usersData is the template data for users.html.
+type usersData struct {
+	ActiveNav string
+	Users     []*auth.User
+	CSRFToken string
+	Error     string
+	Success   string
+}
+
+func (a *Admin) showUsers(w http.ResponseWriter, r *http.Request) {
+	users, err := a.authStore.ListUsers(r.Context())
+	if err != nil {
+		log.Printf("admin: list users error: %v", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	data := usersData{
+		ActiveNav: "users",
+		Users:     users,
+		CSRFToken: csrf.TokenFromContext(r.Context()),
+	}
+	a.renderLayoutTemplate(w, "users", data)
+}
+
+func (a *Admin) handleCreateUser(w http.ResponseWriter, r *http.Request) {
+	tok := csrf.TokenFromContext(r.Context())
+
+	if err := r.ParseForm(); err != nil {
+		a.showUsersWithError(w, r, "Invalid form data", tok)
+		return
+	}
+
+	username := strings.TrimSpace(r.FormValue("username"))
+	password := r.FormValue("password")
+	role := r.FormValue("role")
+
+	if username == "" {
+		a.showUsersWithError(w, r, "Username is required", tok)
+		return
+	}
+
+	if len(password) < 8 {
+		a.showUsersWithError(w, r, "Password must be at least 8 characters", tok)
+		return
+	}
+
+	if role != auth.RoleAdmin && role != auth.RoleEditor {
+		role = auth.RoleEditor
+	}
+
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		log.Printf("admin: hash password error: %v", err)
+		a.showUsersWithError(w, r, "Failed to create user", tok)
+		return
+	}
+
+	_, err = a.authStore.CreateUser(r.Context(), username, hash, role)
+	if err != nil {
+		log.Printf("admin: create user error: %v", err)
+		a.showUsersWithError(w, r, "Failed to create user (username may already exist)", tok)
+		return
+	}
+
+	users, _ := a.authStore.ListUsers(r.Context())
+	data := usersData{
+		ActiveNav: "users",
+		Users:     users,
+		CSRFToken: tok,
+		Success:   fmt.Sprintf("User %q created successfully", username),
+	}
+	a.renderLayoutTemplate(w, "users", data)
+}
+
+func (a *Admin) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		http.Error(w, "invalid user ID", http.StatusBadRequest)
+		return
+	}
+
+	if err := a.authStore.DeleteUser(r.Context(), id); err != nil {
+		log.Printf("admin: delete user error: %v", err)
+		http.Error(w, "failed to delete user", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func (a *Admin) showUsersWithError(w http.ResponseWriter, r *http.Request, errMsg, tok string) {
+	users, _ := a.authStore.ListUsers(r.Context())
+	data := usersData{
+		ActiveNav: "users",
+		Users:     users,
+		CSRFToken: tok,
+		Error:     errMsg,
+	}
+	a.renderLayoutTemplate(w, "users", data)
 }
 
 // renderTemplate renders a standalone template (login, setup) that is not wrapped in the layout.

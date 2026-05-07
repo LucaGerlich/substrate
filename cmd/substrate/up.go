@@ -18,13 +18,18 @@ import (
 	"github.com/lucagerlich/substrate/internal/config"
 	"github.com/lucagerlich/substrate/internal/content"
 	"github.com/lucagerlich/substrate/internal/devwatch"
+	"github.com/lucagerlich/substrate/internal/email"
 	"github.com/lucagerlich/substrate/internal/forms"
 	"github.com/lucagerlich/substrate/internal/gitops"
 	"github.com/lucagerlich/substrate/internal/logging"
+	"github.com/lucagerlich/substrate/internal/ratelimit"
+	"github.com/lucagerlich/substrate/internal/search"
 	"github.com/lucagerlich/substrate/internal/server"
 	"github.com/lucagerlich/substrate/internal/store"
 	"github.com/lucagerlich/substrate/internal/theme"
+	"github.com/lucagerlich/substrate/internal/webhook"
 	"github.com/spf13/cobra"
+	"golang.org/x/time/rate"
 )
 
 func upCmd() *cobra.Command {
@@ -160,19 +165,37 @@ func upCmd() *cobra.Command {
 				slog.Info("no admin user found — visit /admin/setup to create one")
 			}
 
-			// 11. Phase 2: Admin panel.
+			// 11. Phase 2.7: Email sender.
+			var emailSender email.Sender
+			if cfg.Email.Host != "" {
+				emailSender = email.NewSMTPSender(cfg.Email)
+				slog.Info("email configured", "host", cfg.Email.Host)
+			} else {
+				emailSender = &email.NoopSender{}
+			}
+
+			// 12. Phase 2.7: Webhook dispatcher.
+			var webhookDispatcher *webhook.Dispatcher
+			if len(cfg.Webhooks) > 0 {
+				webhookDispatcher = webhook.New(cfg.Webhooks)
+				slog.Info("webhooks configured", "count", len(cfg.Webhooks))
+			}
+			_ = webhookDispatcher // TODO: wire into form/comment handlers
+
+			// 13. Phase 2: Admin panel.
 			adm, err := admin.New(admin.Deps{
-				AuthStore: authStore,
-				Sessions:  sessionManager,
-				Site:      site,
-				SiteDir:   dir,
-				Config:    cfg,
+				AuthStore:   authStore,
+				Sessions:    sessionManager,
+				Site:        site,
+				SiteDir:     dir,
+				Config:      cfg,
+				EmailSender: emailSender,
 			})
 			if err != nil {
 				return fmt.Errorf("admin: %w", err)
 			}
 
-			// 12. Phase 2: JSON API.
+			// 14. Phase 2: JSON API.
 			apiHandler := api.New(api.Deps{
 				Site:    site,
 				SiteDir: dir,
@@ -180,22 +203,48 @@ func upCmd() *cobra.Command {
 				Store:   st,
 			})
 
-			// 13. Phase 2: Form submissions.
+			// 15. Phase 2: Form submissions.
 			formStore := forms.NewFormStore(st.DB())
 			formHandler := forms.Handler(site, formStore)
 
-			// 14. Create and start server.
+			// 16. Phase 2.5: Rate limiters.
+			loginLimiter := ratelimit.New(rate.Every(time.Second), 5)
+			apiLimiter := ratelimit.New(rate.Every(100*time.Millisecond), 20)
+			formLimiter := ratelimit.New(rate.Every(time.Second), 3)
+			defer loginLimiter.Stop()
+			defer apiLimiter.Stop()
+			defer formLimiter.Stop()
+
+			// 17. Phase 2.5: Full-text search.
+			var searcher search.Searcher
+			sqliteSearcher := search.NewSQLite(st.DB())
+			if err := sqliteSearcher.Index(ctx, site.Pages); err != nil {
+				slog.Warn("search index failed", "err", err)
+			} else {
+				searcher = sqliteSearcher
+				slog.Info("search index built", "pages", len(site.Pages))
+			}
+
+			// 18. Phase 2.5: Session cleanup.
+			auth.StartSessionCleanup(ctx, sessionStore, 15*time.Minute)
+
+			// 19. Create and start server.
 			srv := server.New(server.Deps{
 				Config:         cfg,
 				Store:          st,
 				Site:           site,
 				Theme:          th,
 				SiteDir:        dir,
+				Version:        version,
 				SessionManager: sessionManager,
 				Admin:          adm,
 				API:            apiHandler,
 				FormHandler:    formHandler,
 				GitRepo:        gitRepo,
+				LoginLimiter:   loginLimiter,
+				APILimiter:     apiLimiter,
+				FormLimiter:    formLimiter,
+				Searcher:       searcher,
 			})
 
 			// Signal handling for graceful shutdown.

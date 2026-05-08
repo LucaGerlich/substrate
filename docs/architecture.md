@@ -48,12 +48,19 @@ cmd/substrate (CLI)
     ├── internal/gitops
     ├── internal/theme
     ├── internal/devwatch
+    ├── internal/importer
+    ├── internal/backup
     ├── internal/server
     │     ├── internal/auth
     │     ├── internal/admin
+    │     │     └── internal/email
     │     ├── internal/api
     │     ├── internal/forms
-    │     └── internal/editorfs
+    │     ├── internal/editorfs
+    │     ├── internal/csrf
+    │     ├── internal/ratelimit
+    │     └── internal/search
+    ├── internal/webhook
     ├── defaults
     └── migrations
 ```
@@ -152,16 +159,20 @@ The Store interface is deliberately thin. It handles settings (key-value) and li
 migrations/
 ├── sqlite/
 │   ├── 001_init.sql                    ← settings table
-│   └── 002_auth_and_submissions.sql    ← users, sessions, submissions
+│   ├── 002_auth_and_submissions.sql    ← users, sessions, submissions
+│   ├── 003_search.sql                  ← FTS5 search_index
+│   └── 004_roles_and_resets.sql        ← user role column, password_resets table
 └── postgres/
     ├── 001_init.sql
-    └── 002_auth_and_submissions.sql
+    ├── 002_auth_and_submissions.sql
+    ├── 003_search.sql
+    └── 004_roles_and_resets.sql
 
 Applied migrations tracked in _migrations table.
 Runner: read files from embed.FS, sort by name, skip applied, execute in transaction.
 ```
 
-New migrations: add `003_*.sql` to both `sqlite/` and `postgres/`. The runner picks them up automatically.
+New migrations: add `005_*.sql` to both `sqlite/` and `postgres/`. The runner picks them up automatically.
 
 ## Authentication
 
@@ -185,11 +196,52 @@ Protected route:
         │
         └── Handler serves content
 
+Role-based access:
+    GET /admin/users
+        │
+        ├── RequireAuth middleware (checks session)
+        ├── RequireRole("admin") middleware
+        │     ├── AuthStore.GetUserByUsername(sessionUser)
+        │     ├── If user.Role != "admin": 403 Forbidden
+        │     └── If authorized: call next handler
+        │
+        └── Handler serves user management page
+
+    Roles:
+        "admin"  → full access (settings, users, all content)
+        "editor" → content and media only
+
+Password reset flow:
+    GET /admin/forgot-password → form with email field
+        │
+        POST /admin/forgot-password (email)
+        │
+        ├── AuthStore.GetUserByEmail()
+        ├── AuthStore.CreatePasswordReset() → generates token
+        ├── Email.Send(token link) → SMTP or Noop sender
+        └── Response: "Check your email"
+        │
+        GET /admin/reset-password?token=abc123
+        │
+        ├── AuthStore.ValidateResetToken(token)
+        ├── If valid: show new password form
+        ├── POST /admin/reset-password (token + new password)
+        │     ├── AuthStore.ValidateResetToken(token)
+        │     ├── AuthStore.UpdatePassword(userID, newHash)
+        │     ├── AuthStore.MarkResetUsed(token)
+        │     └── Redirect to /admin/login
+        └── If invalid/expired: error page
+
 Session storage:
     sessions table in SQLite/Postgres
     SessionStore implements scs.Store interface
     Cookie: HttpOnly, Secure (prod only), SameSite=Lax
     Lifetime: 24 hours
+
+Session cleanup:
+    auth.StartSessionCleanup(ctx, store, interval)
+    Background goroutine purges expired sessions every 15 minutes
+    Stops when context is cancelled (graceful shutdown)
 ```
 
 ## Admin UI Architecture
@@ -253,6 +305,18 @@ List views, forms, and navigation use HTMX (server-rendered HTML, minimal JS). T
 
 Goldmark extensions: GFM (tables, strikethrough, task lists), YAML frontmatter, syntax highlighting (chroma), auto heading IDs.
 
+## Content Features
+
+- **Scheduled publishing:** Pages with `publish_at: 2025-06-01` in frontmatter are filtered from `content.Load()` until that date passes. No cron jobs needed — content appears on the next request after the publish date.
+- **Pagination:** Section list pages are paginated with `?page=` query parameter. Per-page count configured via `_section.yaml` in content directories. Prev/next navigation links provided in template data.
+- **Full-text search:** SQLite FTS5 index (or Postgres tsvector) rebuilt on every content load. Public endpoint at `GET /search?q=` renders results through the theme's search template.
+- **RSS feed:** `GET /feed.xml` serves an RSS 2.0 feed with the latest 20 published pages, auto-generated from site content.
+- **XML sitemap:** `GET /sitemap.xml` lists all published page URLs with last-modified dates for search engine crawlers.
+- **SEO meta tags:** Default theme includes `og:title`, `og:description`, `og:image`, and `canonical` URL in `<head>`. Driven by page frontmatter (title, description, image).
+- **Image thumbnails:** On upload, 300px and 600px width variants are generated alongside the original. Stored in the media directory.
+- **Nav menus:** Configured via `[[menu]]` entries in `site.toml` (label, url, weight). Passed to all templates as `SiteData.Menus`.
+- **Redirects:** Configured via `[[redirect]]` entries in `site.toml` (from, to, status). Server registers redirect handlers at startup.
+
 ## Startup Sequence
 
 ```
@@ -271,10 +335,15 @@ substrate up --dev mysite
 11. admin.New(deps)              ← parse admin templates
 12. api.New(deps)                ← create API handler
 13. forms setup                  ← FormStore, form handler
-14. server.New(allDeps)          ← register all routes
-15. ListenAndServe(ctx)          ← start HTTP server
-16. ← blocks until SIGINT/SIGTERM →
-17. Shutdown: drain HTTP → stop watcher → close DB
+14. email.New(config)            ← SMTP sender or Noop sender based on config
+15. webhook.New(endpoints)       ← event dispatcher for configured webhook URLs
+16. ratelimit.New(...)           ← 3 instances: login, API, forms
+17. search.New(store, site)      ← build FTS5 search index from loaded content
+18. auth.StartSessionCleanup()   ← background goroutine, purge expired every 15m
+19. server.New(allDeps)          ← register all routes
+20. ListenAndServe(ctx)          ← start HTTP server
+21. ← blocks until SIGINT/SIGTERM →
+22. Shutdown: drain HTTP → stop watcher → close DB
 ```
 
 ## Graceful Shutdown
@@ -304,13 +373,20 @@ GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o substrate-linux-arm64 ./cmd/su
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o substrate-darwin-arm64 ./cmd/substrate
 ```
 
-Binary size: ~36MB (includes embedded SQLite via modernc.org/sqlite + editor assets).
+Binary size: ~39MB (includes embedded SQLite via modernc.org/sqlite + editor assets + certmagic).
 
 ## Security
 
+- **CSRF:** Double-submit cookie on all /admin/* and /api/* state-changing requests. Templates use `{{.CSRFToken}}` in hidden fields. HTMX reads `_csrf` cookie for `X-CSRF-Token` header.
+- **Rate limiting:** Per-IP token buckets (`golang.org/x/time/rate`). Three instances: login (1/s burst 5), API (10/s burst 20), forms (1/s burst 3). Background cleanup of stale entries.
+- **CSP:** Content-Security-Policy header on all responses (relaxed for editor SPA to allow inline scripts)
+- **HSTS:** Strict-Transport-Security header when TLS is enabled
+- **Permissions-Policy:** camera=(), microphone=(), geolocation=() on all responses
+- **Spam protection:** Honeypot field on public forms — hidden input that bots fill, humans don't
 - **Passwords:** bcrypt with cost factor 12 (~250ms per hash)
-- **Sessions:** HttpOnly + Secure (prod) + SameSite=Lax cookies, stored in DB
+- **Sessions:** HttpOnly + Secure (prod) + SameSite=Lax cookies, stored in DB, background cleanup every 15 minutes
 - **Session fixation:** Token regenerated on login
+- **Roles:** "admin" (full access) and "editor" (content/media only), enforced by RequireRole middleware
 - **Headers:** X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: strict-origin-when-cross-origin
 - **Media uploads:** 10MB limit via MaxBytesReader, path traversal protection on delete
 - **SQL injection:** All queries use parameterized placeholders (? for SQLite, $1 for Postgres)

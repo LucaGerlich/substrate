@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Go 1.23+** — `brew install go` or https://go.dev/dl/
+- **Go 1.26+** — `brew install go` or https://go.dev/dl/
 - **Node.js 18+** — for building the TipTap editor (not needed at runtime)
 - **Git** — for version control
 
@@ -13,6 +13,15 @@ git clone https://github.com/lucagerlich/substrate.git
 cd substrate
 make build
 ./bin/substrate version
+
+# Import from WordPress
+./bin/substrate import wordpress export.xml mysite/
+
+# Backup a site
+./bin/substrate backup mysite/
+
+# Restore from backup
+./bin/substrate backup restore substrate-backup-20260507.tar.gz mysite/
 ```
 
 ## Build Targets
@@ -68,8 +77,8 @@ SUBSTRATE_TEST_POSTGRES_DSN="postgres://localhost/substrate_test?sslmode=disable
 Add a migration file to both dialect directories:
 
 ```
-migrations/sqlite/003_new_feature.sql
-migrations/postgres/003_new_feature.sql
+migrations/sqlite/005_new_feature.sql
+migrations/postgres/005_new_feature.sql
 ```
 
 The migration runner picks up new files automatically (sorted by filename).
@@ -164,11 +173,30 @@ Dev mode logs are human-readable text. Prod mode logs are JSON.
 
 Static file and favicon requests log at DEBUG level to reduce noise.
 
+## Environment Variables
+
+Substrate reads `SUBSTRATE_*` environment variables to override site.toml values:
+
+| Variable | Overrides |
+|----------|-----------|
+| `SUBSTRATE_SITE_TITLE` | `site.title` |
+| `SUBSTRATE_SITE_DOMAIN` | `site.domain` |
+| `SUBSTRATE_SITE_DESCRIPTION` | `site.description` |
+| `SUBSTRATE_SERVER_PORT` | `server.port` |
+| `SUBSTRATE_SERVER_HOST` | `server.host` |
+| `SUBSTRATE_DATABASE_DRIVER` | `database.driver` |
+| `SUBSTRATE_DATABASE_DSN` | `database.dsn` |
+| `SUBSTRATE_TLS_MODE` | `tls.mode` |
+| `SUBSTRATE_TLS_EMAIL` | `tls.email` |
+| `SUBSTRATE_EMAIL_PASSWORD` | `email.password` |
+
+Precedence: File → Defaults → Env Vars → CLI Flags.
+
 ### Database Inspection
 
 ```bash
 sqlite3 mysite/site.db
-.tables           # settings, users, sessions, submissions, _migrations
+.tables           # settings, users, sessions, submissions, password_resets, search_index, _migrations
 .schema settings  # show table schema
 SELECT * FROM _migrations;  # show applied migrations
 SELECT * FROM users;        # show admin users

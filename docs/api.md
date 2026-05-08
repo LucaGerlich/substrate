@@ -2,6 +2,10 @@
 
 All API endpoints are under `/api/` and require authentication via session cookie. Unauthenticated requests receive `401 {"error": "unauthorized"}`.
 
+**CSRF Protection:** All POST/PUT/DELETE requests require a CSRF token. For form submissions, include a `csrf_token` hidden field. For API requests, include an `X-CSRF-Token` header with the value from the `_csrf` cookie.
+
+**Rate Limiting:** API endpoints are rate limited to 10 requests/second per IP with burst capacity of 20. Exceeding the limit returns `429 Too Many Requests`.
+
 ## Content
 
 ### List Pages
@@ -132,7 +136,11 @@ Images wider than 2000px are automatically resized.
 ```json
 {
   "filename": "a1b2c3d4e5f6g7h8.jpg",
-  "url": "/media/a1b2c3d4e5f6g7h8.jpg"
+  "url": "/media/a1b2c3d4e5f6g7h8.jpg",
+  "thumbnails": {
+    "300": "/media/a1b2c3d4e5f6g7h8_300.jpg",
+    "600": "/media/a1b2c3d4e5f6g7h8_600.jpg"
+  }
 }
 ```
 
@@ -240,6 +248,30 @@ DELETE /api/submissions/{id}
 
 ---
 
+## Health
+
+### Health Check
+
+```
+GET /healthz
+```
+
+No authentication required.
+
+**Response:**
+```json
+{
+  "status": "ok",
+  "version": "dev",
+  "uptime": "2h30m15s",
+  "db": "ok"
+}
+```
+
+Status is "ok" when healthy, "degraded" when DB ping fails (returns 503).
+
+---
+
 ## Error Format
 
 All errors return JSON:
@@ -255,4 +287,5 @@ Common status codes:
 - `401` — Unauthorized (no valid session)
 - `404` — Not found
 - `413` — Request entity too large (media upload)
+- `429` — Too many requests (rate limit exceeded)
 - `500` — Internal server error
